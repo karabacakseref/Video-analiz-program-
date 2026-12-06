@@ -328,8 +328,17 @@
   <div class="panel">
     <h2>3. Sonuç</h2>
     <div id="resultHeadline" style="margin-bottom:12px;"></div>
+    <div id="cycleCard" style="margin-bottom:12px;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--panel);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <b style="font-size:14px;">Çevrim analizi</b>
+        <button class="secondary" id="cycleFindBtn" type="button">Çevrimleri bul</button>
+      </div>
+      <div id="cycleSummary" class="section-desc" style="margin-top:8px;">Analiz bitince tekrar eden çevrimler otomatik aranır. Hiçbir eğitim veya ayar gerekmez.</div>
+      <div id="cycleList" style="margin-top:8px;"></div>
+    </div>
     <details id="resultDetails"><summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">Detayları göster (israf kayıtları)</summary>
-    <div class="section-desc" style="margin-top:8px;">Yanlış olanı ✕ ile silebilirsin.</div>
+    <div class="section-desc" style="margin-top:8px;">Satıra dokununca video o ana gider. Yanlış olanı ✕ ile silebilirsin.</div>
+    <select id="logFilter" style="margin:6px 0;"><option value="">Tüm israf türleri</option></select>
     <table>
       <thead><tr><th>Tür</th><th class="mono">Başlangıç</th><th class="mono">Bitiş</th><th class="mono">Süre</th><th class="mono">Adım Mesafesi</th><th></th></tr></thead>
       <tbody id="logBody"></tbody>
@@ -671,6 +680,7 @@ function stopLiveCamera(){
 }
 
 video.addEventListener('loadedmetadata', ()=>{
+  if(typeof activityLog!=='undefined') activityLog.clear();
   if(isLiveMode){
     // Canlı akışın sabit bir süresi (duration) yoktur — "seekTo" ile ileri sarma burada kullanılamaz;
     // analiz bittiğinde gerçek geçen süre videoDuration olarak ayarlanacak (bkz. runLiveAnalysis).
@@ -832,8 +842,18 @@ cancelPendingBtn.addEventListener('click', ()=>{
 function renderLog(){
   logBody.innerHTML = '';
   emptyMsg.style.display = records.length ? 'none' : 'block';
+  const lf = document.getElementById('logFilter');
+  if(lf){
+    const cur = lf.value, ids = [...new Set(records.map(r=>r.cat.id))];
+    lf.innerHTML = '<option value="">Tüm israf türleri</option>' + ids.map(id=>{const c=records.find(r=>r.cat.id===id).cat; return `<option value="${id}">${c.name}</option>`;}).join('');
+    lf.value = ids.includes(cur) ? cur : '';
+  }
+  const fval = lf ? lf.value : '';
   records.forEach((r, i)=>{
+    if(fval && r.cat.id !== fval) return;
     const tr = document.createElement('tr');
+    tr.style.cursor = 'pointer';
+    tr.addEventListener('click', e=>{ if(e.target.classList.contains('del')) return; jumpToTime(r.start); });
     tr.innerHTML = `
       <td><span class="dot" style="background:${r.cat.color};margin-right:6px;"></span>${r.cat.name}${r.auto ? ' <span style="color:var(--text-dim);font-size:10px;">(otomatik)</span>' : ''}</td>
       <td class="mono">${fmt(r.start)}</td>
@@ -865,6 +885,8 @@ function renderStrip(){
     seg.style.width = Math.max((r.end-r.start)/videoDuration*100, 0.3)+'%';
     seg.style.background = r.cat.color;
     seg.title = `${r.cat.name}: ${fmt(r.start)} - ${fmt(r.end)}`;
+    seg.style.cursor = 'pointer';
+    seg.addEventListener('click', ()=>jumpToTime(r.start));
     strip.appendChild(seg);
   });
 }
@@ -2291,6 +2313,7 @@ heatToggle.addEventListener('change', ()=>{
 });
 
 function resetDetection(){
+  activityLog.clear(); if(window.renderCycles) window.renderCycles(null);
   tracks = {};
   nextId = 1;
   primaryPersonId = null;
@@ -2484,6 +2507,14 @@ function processErgonomics(poses){
     if(am/adt > torsoLen*0.5) lastHandMoveTime = now;
   }
   lastAnklePos = { la, ra, t: now };
+  // Çevrim analizi için: bilek konumu, omuz ortasına göre ve gövde boyuyla ölçekli
+  if(ls && rs && (lw || rw)){
+    const mx=(ls.x+rs.x)/2, my=(ls.y+rs.y)/2;
+    const ws=[lw,rw].filter(Boolean);
+    const wx=ws.reduce((a,w)=>a+w.x,0)/ws.length, wy=ws.reduce((a,w)=>a+w.y,0)/ws.length;
+    activityLog.set(Math.round(now*20), {t:now, x:(wx-mx)/torsoLen, y:(wy-my)/torsoLen});
+    scheduleCycles();
+  }
 }
 
 function renderErgoSummary(risk, wristInfo){
@@ -2899,6 +2930,149 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>show
   window.applySpeedPreset=apply;
   apply();
 })();
+// ===== v14: Çevrim analizi (eğitim gerektirmeyen, bilek hareketi periyodikliği) =====
+/*CYCLE_CORE_START*/
+function cycleAnalyze(samples, duration){
+  const out = {ok:false, reason:'', cycles:[]};
+  if(!samples || samples.length < 20){ out.reason='Yeterli hareket verisi yok.'; return out; }
+  samples = samples.slice().sort((a,b)=>a.t-b.t);
+  const gaps=[]; for(let i=1;i<samples.length;i++) gaps.push(samples[i].t-samples[i-1].t);
+  gaps.sort((a,b)=>a-b);
+  const dt = Math.max(0.25, gaps[Math.floor(gaps.length/2)]||0.25);
+  const t0 = samples[0].t, t1 = samples[samples.length-1].t;
+  const N = Math.floor((t1-t0)/dt)+1;
+  const minLag = Math.ceil(3/dt), maxLag = Math.min(Math.floor(N/3), Math.floor(180/dt));
+  if(maxLag <= minLag+2){ out.reason='Video çevrim aramak için çok kısa.'; return out; }
+  let X=new Array(N), Y=new Array(N), j=0;
+  for(let i=0;i<N;i++){
+    const t=t0+i*dt;
+    while(j<samples.length-2 && samples[j+1].t<t) j++;
+    const a=samples[j], b=samples[Math.min(j+1,samples.length-1)];
+    const f = b.t>a.t ? Math.min(1,Math.max(0,(t-a.t)/(b.t-a.t))) : 0;
+    X[i]=a.x+(b.x-a.x)*f; Y[i]=a.y+(b.y-a.y)*f;
+  }
+  const sm=(A)=>A.map((v,i)=>{const a=A[Math.max(0,i-1)], c=A[Math.min(N-1,i+1)]; return (a+v+c)/3;});
+  X=sm(X); Y=sm(Y);
+  const mx=X.reduce((a,b)=>a+b,0)/N, my=Y.reduce((a,b)=>a+b,0)/N;
+  X=X.map(v=>v-mx); Y=Y.map(v=>v-my);
+  let energy=0; for(let i=0;i<N;i++) energy+=X[i]*X[i]+Y[i]*Y[i];
+  if(energy/N < 0.0025){ out.reason='El hareketi çok az, çevrim aranamadı.'; return out; }
+  const r=new Array(maxLag+2).fill(0);
+  for(let k=minLag-1;k<=maxLag+1 && k<N;k++){
+    let sum=0; for(let i=0;i+k<N;i++) sum+=X[i]*X[i+k]+Y[i]*Y[i+k];
+    r[k]=(sum/(N-k))/(energy/N);
+  }
+  let best=-1; for(let k=minLag;k<=maxLag;k++) if(r[k]>best) best=r[k];
+  if(best<0.3){ out.reason='Belirgin tekrar eden çevrim bulunamadı.'; return out; }
+  let lag=-1;
+  for(let k=minLag;k<=maxLag;k++){
+    if(r[k]>=r[k-1] && r[k]>=r[k+1] && r[k]>=0.85*best && r[k]>0.3){ lag=k; break; }
+  }
+  if(lag<0){ out.reason='Belirgin tekrar eden çevrim bulunamadı.'; return out; }
+  const P = lag*dt;
+  // temel eksen (PCA)
+  let sxx=0,syy=0,sxy=0; for(let i=0;i<N;i++){sxx+=X[i]*X[i]; syy+=Y[i]*Y[i]; sxy+=X[i]*Y[i];}
+  const ang=0.5*Math.atan2(2*sxy, sxx-syy), ca=Math.cos(ang), sa=Math.sin(ang);
+  const proj=X.map((x,i)=>x*ca+Y[i]*sa);
+  // sınırlar: belirgin yerel tepeler (en az 0.4 periyot arayla)
+  const w=Math.max(1,Math.round(0.2*lag)); let cand=[];
+  for(let i=w;i<N-w;i++){
+    if(proj[i]<=0) continue;
+    let isMax=true; for(let k=i-w;k<=i+w;k++) if(proj[k]>proj[i]){isMax=false;break;}
+    if(isMax) cand.push(i);
+  }
+  if(cand.length){ const vs=cand.map(i=>proj[i]).sort((a,b)=>a-b), mv=vs[Math.floor(vs.length/2)]; cand=cand.filter(i=>proj[i]>=0.5*mv); }
+  const bounds=[]; const sep=0.4*lag;
+  cand.forEach(i=>{
+    const last=bounds[bounds.length-1];
+    if(last===undefined || i-last>=sep) bounds.push(i);
+    else if(proj[i]>proj[last]) bounds[bounds.length-1]=i;
+  });
+  if(bounds.length<3){ out.reason='En az iki tam çevrim görülemedi.'; return out; }
+  const cycles=[];
+  for(let c=0;c+1<bounds.length;c++){
+    const a=bounds[c], b=bounds[c+1];
+    cycles.push({n:c+1, start:t0+a*dt, end:t0+b*dt, dur:(b-a)*dt, a, b});
+  }
+  const durs=cycles.map(c=>c.dur).sort((a,b)=>a-b);
+  const med=durs[Math.floor(durs.length/2)];
+  // şekil benzerliği: 32 noktalı yörüngeler
+  const M=32;
+  const traj=cycles.map(c=>{
+    const T=[]; for(let m=0;m<M;m++){ const f=c.a+(c.b-c.a)*m/M; const i0=Math.floor(f), i1=Math.min(N-1,i0+1), u=f-i0;
+      T.push([X[i0]+(X[i1]-X[i0])*u, Y[i0]+(Y[i1]-Y[i0])*u]); }
+    return T;});
+  const tmpl=[]; for(let m=0;m<M;m++){ let ax=0,ay=0; traj.forEach(T=>{ax+=T[m][0]; ay+=T[m][1];}); tmpl.push([ax/traj.length, ay/traj.length]); }
+  const dists=traj.map(T=>{let e=0; for(let m=0;m<M;m++) e+=(T[m][0]-tmpl[m][0])**2+(T[m][1]-tmpl[m][1])**2; return Math.sqrt(e/M);});
+  const ds=dists.slice().sort((a,b)=>a-b), md=ds[Math.floor(ds.length/2)];
+  cycles.forEach((c,i)=>{
+    c.dist=dists[i];
+    c.fit=Math.max(0,Math.min(100,Math.round(100*(1-dists[i]/(2*md+0.15)))));
+    c.flags=[];
+    if(c.dur>1.35*med) c.flags.push('uzun');
+    if(c.dur<0.7*med) c.flags.push('kısa');
+    if(dists[i]>1.8*md && dists[i]>0.15) c.flags.push('farklı');
+  });
+  out.ok=true; out.period=P; out.median=med; out.conf=best; out.cycles=cycles;
+  out.avg=cycles.reduce((a,c)=>a+c.dur,0)/cycles.length;
+  out.fitAvg=Math.round(cycles.reduce((a,c)=>a+c.fit,0)/cycles.length);
+  out.slowest=cycles.reduce((a,c)=>c.dur>a.dur?c:a, cycles[0]);
+  out.fastest=cycles.reduce((a,c)=>c.dur<a.dur?c:a, cycles[0]);
+  return out;
+}
+/*CYCLE_CORE_END*/
+
+const activityLog = new Map();
+function jumpToTime(t){
+  try{ if(isLiveMode) return; }catch(e){}
+  video.pause && video.pause();
+  video.currentTime = Math.max(0, t);
+  try{ video.scrollIntoView({behavior:'smooth', block:'center'}); }catch(e){}
+}
+window.jumpToTime = jumpToTime;
+function renderCycles(res){
+  const sum=document.getElementById('cycleSummary'), list=document.getElementById('cycleList');
+  if(!sum||!list) return;
+  list.innerHTML='';
+  if(!res){ sum.textContent='Analiz bitince tekrar eden çevrimler otomatik aranır. Hiçbir eğitim veya ayar gerekmez.'; return; }
+  if(!res.ok){ sum.textContent=res.reason; return; }
+  const f=v=>fmt(v);
+  const bad=res.cycles.filter(c=>c.flags.length).length;
+  sum.innerHTML=`<b>${res.cycles.length}</b> çevrim · ortalama <b>${f(res.avg)}</b> · en kısa ${f(res.fastest.dur)} · en uzun (darboğaz) <b>${f(res.slowest.dur)}</b><br>Standart çalışmaya uyum: <b>%${res.fitAvg}</b>${bad?` · dikkat edilecek ${bad} çevrim`:' · tüm çevrimler düzenli'}`;
+  const max=res.slowest.dur;
+  res.cycles.forEach(c=>{
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);cursor:pointer;font-size:12px;';
+    const col=c.flags.length?'var(--red)':'var(--green)';
+    let note='';
+    if(c.flags.includes('uzun')) note+=' uzun';
+    if(c.flags.includes('kısa')) note+=' kısa (adım atlanmış olabilir)';
+    if(c.flags.includes('farklı')) note+=' farklı yapılmış';
+    row.innerHTML=`<span style="width:28px;color:var(--text-dim);">#${c.n}</span><span style="width:46px;" class="mono">${f(c.dur)}</span><span style="flex:1;background:var(--panel-2);border-radius:3px;height:8px;"><span style="display:block;height:8px;border-radius:3px;width:${Math.max(4,c.dur/max*100)}%;background:${col};"></span></span><span style="width:130px;color:${col};">${note.trim()||'normal'}</span>`;
+    row.addEventListener('click',()=>jumpToTime(c.start));
+    list.appendChild(row);
+  });
+}
+window.renderCycles=renderCycles;
+function runCycles(){
+  const arr=[...activityLog.values()];
+  let dur=0; try{ dur=videoDuration||video.duration||0; }catch(e){}
+  const res=cycleAnalyze(arr, dur);
+  window.lastCycleResult=res;
+  renderCycles(res);
+  return res;
+}
+window.runCycles=runCycles;
+let _cycTimer=null;
+function scheduleCycles(){ /* canlı analizde ağır hesap yapmamak için sadece bitişte çalıştırılır */ }
+document.getElementById('cycleFindBtn').addEventListener('click', runCycles);
+document.getElementById('logFilter').addEventListener('change', ()=>renderLog());
+// analiz durdu/bitti: sonuç özetine bağlanıp çevrimleri otomatik ara
+(function(){
+  const orig=updateAutoDetectionSummary;
+  updateAutoDetectionSummary=function(){ const r=orig.apply(this,arguments); clearTimeout(_cycTimer); _cycTimer=setTimeout(()=>{ if(!running && activityLog.size>=20) runCycles(); },300); return r; };
+})();
+
 </script>
 </body>
 </html>
