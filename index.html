@@ -113,6 +113,13 @@
   button.primary, button.secondary{transition:filter .1s, border-color .15s;}
   button.primary:hover:not(:disabled){filter:brightness(1.08);}
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14171c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Video Analiz">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
 
@@ -151,6 +158,7 @@
     </div>
   </div>
   <div class="header-badges">
+    <button class="secondary" id="installAppBtn" style="display:none;border-color:var(--amber);color:var(--amber);padding:4px 10px;font-size:12px;" onclick="if(deferredInstall){deferredInstall.prompt();deferredInstall=null;this.style.display='none';}">⬇ Uygulamayı yükle</button>
     <span class="header-badge" id="badgeModel"><span class="dot-live"></span> Model yükleniyor…</span>
     <span class="header-badge" id="badgeCloud"><span class="dot-live"></span> Yerel mod (bulut yok)</span>
     <span class="header-badge" id="badgeCycles"><span class="dot-live"></span> 0 döngü kayıtlı</span>
@@ -2791,5 +2799,16 @@ document.getElementById('resetAllBtn').addEventListener('click', ()=>{
 });
 </script>
 </div><!-- /appMain -->
+<script>
+// Web uygulaması: yüklenebilir (ana ekrana ekle) + çevrimdışı önbellek. Sadece https/localhost'ta çalışır.
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+  window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+}
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault(); deferredInstall = e;
+  const b = document.getElementById('installAppBtn'); if(b) b.style.display='inline-block';
+});
+</script>
 </body>
 </html>
