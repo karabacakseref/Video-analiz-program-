@@ -147,7 +147,7 @@
     <div class="brand-mark">🎬</div>
     <div>
       <h1>Video Analiz Merkezi</h1>
-      <p>Yalın üretim israf/zaman etüdü — otomatik nesne tespiti, ergonomi ve mali etki analizi bir arada.</p>
+      <p>Videoyu yükle, analizi başlat, israfları gör.</p>
     </div>
   </div>
   <div class="header-badges">
@@ -156,19 +156,18 @@
     <span class="header-badge" id="badgeCycles"><span class="dot-live"></span> 0 döngü kayıtlı</span>
   </div>
   <details style="margin-top:12px;">
-    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">▸ Nasıl kullanılır? (kısa rehber için tıkla)</summary>
+    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">Nasıl kullanılır? (kısa rehber için tıkla)</summary>
     <ol style="margin:10px 0 0;padding-left:18px;color:var(--text-dim);font-size:13px;line-height:1.9;">
-      <li><b style="color:var(--text);">Video yükle</b> — "Dosya" alanından bir video seç.</li>
-      <li><b style="color:var(--text);">İşaretle</b> — "Otomatik Analiz"i başlat, yapay zeka israfı kendisi bulur; ek olarak gördüğün başka bir israfı "Elle İsraf Ekle" bölümünden kategori seçip başlangıç/bitiş işaretleyerek ekleyebilirsin.</li>
-      <li><b style="color:var(--text);">Döngü olarak kaydet</b> — Bu videonun sonuçlarını kaydet, sonra bir sonraki videoyu yükleyip tekrarla (ne kadar çok döngü, o kadar güvenilir sonuç).</li>
-      <li><b style="color:var(--text);">Rapor al</b> — "Döngüler" bölümünden PDF raporunu indir; içinde israf oranı, öncelik sıralaması ve mali kayıp tahmini olur.</li>
+      <li><b style="color:var(--text);">Video seç</b> ya da kamerayı aç.</li>
+      <li><b style="color:var(--text);">Analizi Başlat</b>'a bas, bitmesini bekle.</li>
+      <li><b style="color:var(--text);">Sonucu gör</b>; istersen "Bu Videoyu Kaydet" ile kaydedip rapor (PDF) al.</li>
     </ol>
   </details>
 </header>
 
-<div id="stepGuide" style="max-width:1400px;margin:14px auto 0;padding:0 28px;display:flex;gap:8px;flex-wrap:wrap;"></div>
+<div id="stepGuide" style="display:none;"></div>
 
-<div class="kpi-wrap">
+<div class="kpi-wrap" id="kpiWrap" style="display:none;">
   <div class="kpi-grid" id="kpiGrid">
     <div class="kpi-card"><div class="kpi-label">Kaydedilen Döngü</div><div class="kpi-value" id="kpiCycleCount">0</div><div class="kpi-sub" id="kpiCycleSub">henüz döngü yok</div></div>
     <div class="kpi-card"><div class="kpi-label">Ortalama İsraf Oranı</div><div class="kpi-value accent-amber" id="kpiAvgWaste">—</div><div class="kpi-sub">tüm döngülerin ortalaması</div></div>
@@ -177,6 +176,8 @@
   </div>
 </div>
 
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
+<details id="settingsBox"><summary style="cursor:pointer;color:var(--text-dim);font-size:13px;font-weight:600;">⚙ Hesap ve ayarlar</summary>
 <div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
   <button class="secondary" id="resetAllBtn" style="border-color:var(--red);color:var(--red);">🗑 Her Şeyi Sıfırla (yeni baştan başla)</button>
 </div>
@@ -227,10 +228,14 @@
   </details>
 </div>
 
+
+</details>
+</div>
+
 <!-- shared video panel -->
 <div class="layout">
   <div class="panel">
-    <h2>1. Video Yükle</h2>
+    <h2>1. Video seç veya kamerayı aç</h2>
     <div class="filebar">
       <label>Dosya:</label>
       <input type="file" id="videoInput" accept="video/*">
@@ -256,13 +261,18 @@
 
   <!-- ============ OTOMATİK ANALİZ (ANA YÖNTEM) ============ -->
   <div class="panel" id="section-tespit">
-    <h2>2. Otomatik Analiz (Yapay Zeka) <span style="font-weight:400;color:var(--text-dim);font-size:11px;">— önerilen yöntem</span></h2>
-    <div class="section-desc">Videodaki insan ve nesneleri sayar, takip eder, bulduğu israfları (Taşıma, Gereksiz Hareket, isteğe bağlı Bekleme) otomatik olarak aşağıdaki Kayıtlar listesine ekler. İnternet bağlantısı gerektirir (model bir kere indirilir).</div>
+    <h2>2. Analiz</h2>
+    <div class="section-desc">İsrafları yapay zeka kendisi bulur ve aşağıdaki sonuç listesine ekler.</div>
     <div class="controls">
       <button class="primary" id="detectStartBtn" disabled>▶ Analizi Başlat</button>
       <button class="secondary" id="detectStopBtn" disabled>Durdur</button>
-      <button class="secondary" id="detectResetBtn">Sayaçları Sıfırla</button>
     </div>
+    <div id="autoDetectionStatus" class="hint">Henüz analiz çalışmadı.</div>
+    <div id="autoWasteList" style="margin-top:8px;"></div>
+    <div id="ergoSummary" style="margin-top:8px;"></div>
+
+    <details style="margin-top:14px;"><summary style="cursor:pointer;color:var(--text-dim);font-size:13px;font-weight:600;">⚙ Gelişmiş ayarlar (çoğu zaman gerekmez)</summary>
+    <div class="controls" style="margin-top:10px;"><button class="secondary" id="detectResetBtn">Sayaçları Sıfırla</button></div>
     <div class="controls">
       <label class="toggle"><input type="checkbox" id="heatToggle" checked> Isı haritasını göster</label>
       <button class="secondary" id="clearHeatBtn">Isı haritasını temizle</button>
@@ -294,25 +304,23 @@
     </div>
     <div class="hint">Yürüme mesafesi hiçbir şey girmene gerek kalmadan <b>otomatik</b> tahmin edilir (kişinin boyu ~1.7m referans alınarak). Daha hassas olsun istersen, videoda bildiğin bir mesafeyi (1 metrenin ekranda kaç piksel olduğunu) girip bu varsayılanı geçersiz kılabilirsin — zorunlu değil.</div>
 
-    <div id="autoDetectionStatus" class="hint">Henüz otomatik tespit çalışmadı.</div>
-    <div id="autoWasteList" style="margin-top:8px;"></div>
 
     <h2 style="margin-top:18px;">Canlı Sayım (bu kare)</h2>
     <div id="liveBody"><div class="empty">Analiz başladığında burada görünecek.</div></div>
 
     <h2 style="margin-top:22px;">Ergonomi Analizi <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(basitleştirilmiş REBA/RULA, deneysel)</span></h2>
-    <div class="section-desc">İskelet takibiyle gövde/boyun/kol açılarını ölçüp kaba bir duruş riski tahmini yapar. <b>Resmi REBA/RULA hesabı değildir</b> — yük/kuvvet, bilek ve tutuş gibi faktörleri içermez, sadece açısal duruşa bakar. Ekstra bir model daha indirir ve performansı yavaşlatabilir.</div>
+    <div class="section-desc">Duruş riskini kaba olarak tahmin eder (resmi REBA/RULA değildir).</div>
     <div class="controls">
       <label class="toggle"><input type="checkbox" id="ergoToggle" checked> Ergonomi analizini de çalıştır</label>
     </div>
     <div id="ergoStatus" class="hint">Kapalı.</div>
-    <div id="ergoSummary" style="margin-top:8px;"></div>
+    </details>
   </div>
 
   <!-- ============ ELLE EKLEME (OPSİYONEL) ============ -->
   <div class="panel" id="section-israf">
     <details id="manualAddDetails">
-      <summary style="cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);">▸ 3. Diğer İsraf Türlerini Elle Ekle <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;">(opsiyonel, kapalı — Envanter/Fazla Üretim/Fazla İşlem/Hata için)</span></summary>
+      <summary style="cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);">Diğer İsraf Türlerini Elle Ekle <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;">(opsiyonel, kapalı — Envanter/Fazla Üretim/Fazla İşlem/Hata için)</span></summary>
       <div class="section-desc" style="margin-top:10px;">Bu 4 tür hareketten anlaşılamaz (ör: bir kutu hazır bekliyorsa bu "fazla envanter"dir ama kimse hareket etmiyor olabilir). Görürsen buradan kategori seçip başlangıç/bitişi işaretleyerek elle ekleyebilirsin — otomatik analizi etkilemez.</div>
       <div class="categories" id="categories"></div>
       <div class="controls">
@@ -328,8 +336,8 @@
 <!-- ============ İSRAF ALT PANELLER ============ -->
 <div class="layout" id="section-israf-bottom">
   <div class="panel">
-    <h2>4. Kayıtları Kontrol Et</h2>
-    <div class="section-desc">Otomatik bulunan ve elle eklediğin tüm israflar burada birlikte listelenir. Yanlış olanı ✕ ile silebilirsin.</div>
+    <h2>3. Sonuç</h2>
+    <div class="section-desc">Yanlış olanı ✕ ile silebilirsin.</div>
     <table>
       <thead><tr><th>Tür</th><th class="mono">Başlangıç</th><th class="mono">Bitiş</th><th class="mono">Süre</th><th class="mono">Adım Mesafesi</th><th></th></tr></thead>
       <tbody id="logBody"></tbody>
@@ -340,9 +348,9 @@
       <button class="secondary" id="clearBtn">Tümünü temizle</button>
     </div>
     <div class="controls">
-      <button class="primary" id="saveCycleBtn" style="background:var(--teal);color:#0C2320;">5. Bu Videoyu Döngü Olarak Kaydet →</button>
+      <button class="primary" id="saveCycleBtn" style="background:var(--teal);color:#0C2320;">Bu Videoyu Kaydet →</button>
     </div>
-    <div class="hint">Bir işi birden fazla videoda/tekrarında incelemek için: bu videoyu işaretledikten sonra "Döngü Olarak Kaydet"e bas, sonra bir sonraki videoyu yükle (adım 1'e dön). Döngüler aşağıda birikir.</div>
+    
   </div>
   <div class="panel">
     <h2>Özet</h2>
@@ -354,16 +362,21 @@
 <!-- ============ DÖNGÜLER / PARETO ============ -->
 <div class="layout" id="section-israf-cycles" style="grid-template-columns:1fr;">
   <div class="panel">
-    <h2>6. Döngüler ve Genel Rapor</h2>
-    <div class="section-desc">Kaydettiğin her döngü (video) burada listelenir. En az bir döngü kaydettiğinde ortalama israf oranı ve öncelik sıralaması otomatik hesaplanır — ne kadar çok döngü, o kadar güvenilir.</div>
+    <h2>4. Kayıtlı videolar ve rapor</h2>
+    <div class="section-desc">Kaydettiğin videolar burada birikir; ne kadar çok kayıt, o kadar güvenilir sonuç.</div>
     <table>
       <thead><tr><th>Döngü</th><th class="mono">Süre</th><th class="mono">İsraf</th><th class="mono">İsraf %</th><th></th></tr></thead>
       <tbody id="cycleBody"></tbody>
     </table>
-    <div class="empty" id="cycleEmpty">Henüz döngü kaydedilmedi — önce yukarıdaki adım 4'ü tamamla.</div>
+    <div class="empty" id="cycleEmpty">Henüz döngü kaydedilmedi — önce bir videoyu analiz edip kaydet.</div>
 
     <div id="cycleAggregate" style="margin-top:14px;"></div>
 
+    <div class="controls">
+      <button class="secondary" id="exportParetoBtn">Genel Raporu İndir (PDF)</button>
+    </div>
+
+    <details style="margin-top:18px;"><summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">Detaylı analizler (Yamazumi, Trend, Pareto, Mali etki)</summary>
     <h2 style="margin-top:22px;">Yamazumi Grafiği <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(hat dengeleme)</span></h2>
     <div class="section-desc">Her döngü bir istasyon/operatör gibi ele alınır; yığılmış çubuk, değer katan süreyi ve israf türlerini gösterir. Kırmızı çizgi, girdiğin takt süresini aşan istasyonları (darboğazları) ortaya çıkarır.</div>
     <div class="controls" style="align-items:center;">
@@ -386,9 +399,6 @@
     </table>
     <div class="empty" id="paretoEmpty">Henüz döngü verisi yok.</div>
 
-    <div class="controls">
-      <button class="secondary" id="exportParetoBtn">7. Genel Rapor İndir (PDF)</button>
-    </div>
 
     <h2 style="margin-top:26px;">Mali Etki Hesaplayıcı <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(opsiyonel)</span></h2>
     <div class="section-desc">İsrafı doğrudan paraya çevirir — yönetime sunarken en ikna edici rakam budur. Değerleri kendi durumuna göre değiştirebilirsin.</div>
@@ -401,10 +411,12 @@
       <input type="number" id="workDaysPerYear" value="250" min="0" style="width:80px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;">
     </div>
     <div id="financialImpact" style="margin-top:10px;"><div class="empty">Hesaplama için en az bir döngü kaydetmelisin.</div></div>
+    </details>
   </div>
 </div>
 
 <!-- ============ TESPİT ALT PANELLER ============ -->
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;"><details><summary style="cursor:pointer;color:var(--text-dim);font-size:13px;font-weight:600;">Teknik detaylar (nesne sayımı)</summary>
 <div class="layout" id="section-tespit-bottom">
   <div class="panel">
     <h2>Toplam Benzersiz Nesne (video boyunca)</h2>
@@ -425,6 +437,8 @@
     <div class="stat-row"><span>Veri</span><span class="val">Tamamen tarayıcıda, yerel</span></div>
   </div>
 </div>
+
+</details></div>
 
 <script>
 /* ================= ORTAK: nesne sınıfı çevirileri ================= */
@@ -1513,6 +1527,7 @@ function renderKpiDashboard(){
   const annualCostEl = document.getElementById('kpiAnnualCost');
   if(!cycleCountEl) return; // KPI panosu bu sayfada yoksa sessizce çık
   try{ renderTrendChart(); }catch(e){ console.error(e); }
+  try{ const kw=document.getElementById('kpiWrap'); if(kw) kw.style.display = cycles.length ? '' : 'none'; }catch(e){}
 
   const headerBadge = document.getElementById('badgeCycles');
   if(headerBadge){
