@@ -247,6 +247,16 @@
       <button class="primary" id="detectStartBtn" disabled>▶ Analizi Başlat</button>
       <button class="secondary" id="detectStopBtn" disabled>Durdur</button>
     </div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle" for="speedPreset">Hız:</label>
+      <select id="speedPreset" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-family:'IBM Plex Sans',sans-serif;font-size:13px;">
+        <option value="cokhizli">Çok hızlı</option>
+        <option value="hizli">Hızlı</option>
+        <option value="normal" selected>Normal (önerilen)</option>
+        <option value="hassas">Hassas (en yavaş)</option>
+      </select>
+    </div>
+    <div class="hint" id="speedHint">Uzun videolar için "Hızlı" seç. Hız arttıkça süre kısalır, küçük hareketler kaçabilir.</div>
     <div id="autoDetectionStatus" class="hint">Henüz analiz çalışmadı.</div>
     <div id="autoWasteList" style="margin-top:8px;"></div>
     <div id="ergoSummary" style="margin-top:8px;"></div>
@@ -2829,6 +2839,7 @@ document.getElementById('resetAllBtn').addEventListener('click', ()=>{
 
   // seçenekleri varsayılana döndür
   intervalSelect.value = '250';
+  try{ const sp=document.getElementById('speedPreset'); if(sp){ sp.value='normal'; window.applySpeedPreset(); } }catch(e){}
   DETECT_INTERVAL_MS = 250;
   waitDetectToggle.checked = true;
   heatToggle.checked = true;
@@ -2868,6 +2879,26 @@ function showTab(name){
 }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
 (function(){ const h=(location.hash||'').slice(1); if(['analiz','rapor','ayarlar'].includes(h)) showTab(h); })();
+</script>
+<script>
+// Hız ön ayarı: tespit sıklığı + kararlılık modunu tek seçimle ayarlar
+(function(){
+  const P = { cokhizli:{ms:'2000',multi:false,txt:'En kısa süre. Genel eğilim için; kısa hareketler kaçabilir.'},
+              hizli:{ms:'1000',multi:false,txt:'Uzun videolar için uygun. Saniyede bir kontrol edilir.'},
+              normal:{ms:'500',multi:false,txt:'Hız ve doğruluk dengesi. Yarım saniyede bir kontrol edilir.'},
+              hassas:{ms:'250',multi:true,txt:'En hassas ama en uzun: 3 tur çalışır, süre yaklaşık 6 kat uzar.'} };
+  const sel=document.getElementById('speedPreset'), hint=document.getElementById('speedHint');
+  function apply(){
+    const c=P[sel.value]; if(!c) return;
+    const iv=document.getElementById('intervalSelect'), mr=document.getElementById('multiRunToggle');
+    iv.value=c.ms; iv.dispatchEvent(new Event('change'));
+    if(!mr.disabled) mr.checked=c.multi;
+    hint.textContent=c.txt;
+  }
+  sel.addEventListener('change',apply);
+  window.applySpeedPreset=apply;
+  apply();
+})();
 </script>
 </body>
 </html>
