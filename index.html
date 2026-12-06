@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Video Analiz Merkezi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -18,23 +18,23 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
   :root{
-    --bg:#1B1D21; --panel:#232629; --panel-2:#2B2F33; --line:#3A3E42;
-    --text:#EDEBE6; --text-dim:#9CA0A5; --amber:#F2A93B; --teal:#4FA8A0; --red:#D6584A; --green:#5AB06B;
-
-    --c-tasima:#4FA8A0; --c-envanter:#8B7FD1; --c-hareket:#F2A93B; --c-bekleme:#D6584A;
-    --c-uretim:#5AB06B; --c-islem:#E0C24A; --c-hata:#E0607E;
+    --bg:#F2F4F6; --panel:#FFFFFF; --panel-2:#F6F8FA; --line:#DCE1E6;
+    --text:#17212B; --text-dim:#5A6775; --amber:#0B5CAD; --teal:#177A72; --red:#C9402F; --green:#2E8B4A;
+    --ink:#12263A;
+    --c-tasima:#177A72; --c-envanter:#6F63C4; --c-hareket:#D98A0B; --c-bekleme:#C9402F;
+    --c-uretim:#2E8B4A; --c-islem:#B8960F; --c-hata:#C93A62;
   }
   *{box-sizing:border-box;}
-  body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;}
   header{padding:22px 28px 16px;border-bottom:1px solid var(--line);}
-  header h1{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;margin:0 0 4px;}
+  header h1{font-family:'IBM Plex Sans',sans-serif;font-size:20px;font-weight:700;margin:0 0 4px;}
   header p{margin:0;color:var(--text-dim);font-size:13px;}
 
   .layout{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;padding:20px 28px;max-width:1400px;margin:0 auto;}
   @media (max-width:900px){.layout{grid-template-columns:1fr;}}
 
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;}
-  .panel h2{font-family:'Space Grotesk',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin:0 0 14px;}
+  .panel h2{font-family:'IBM Plex Sans',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin:0 0 14px;}
 
   .filebar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap;}
   .filebar label{font-size:13px;color:var(--text-dim);}
@@ -44,24 +44,24 @@
   video{width:100%;display:block;}
   canvas.overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
 
-  .timecode, .status{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--amber);margin-top:10px;min-height:16px;}
+  .timecode, .status{font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--amber);margin-top:10px;min-height:16px;}
 
   .strip-wrap{margin-top:14px;}
   .strip{position:relative;height:30px;background:var(--panel-2);border-radius:6px;overflow:hidden;border:1px solid var(--line);}
   .seg{position:absolute;top:0;bottom:0;opacity:.85;}
-  .strip-labels{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);margin-top:4px;}
+  .strip-labels{display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-dim);margin-top:4px;}
 
   .categories{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
-  .cat-btn{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;font-family:'Inter',sans-serif;cursor:pointer;text-align:left;}
+  .cat-btn{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;font-family:'IBM Plex Sans',sans-serif;cursor:pointer;text-align:left;}
   .cat-btn:hover{border-color:var(--text-dim);}
   .cat-btn.active{outline:2px solid var(--amber);}
   .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;display:inline-block;}
 
   .controls{display:flex;gap:10px;margin:10px 0 6px;flex-wrap:wrap;}
-  button.primary{padding:10px 16px;border-radius:7px;border:none;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:13px;cursor:pointer;background:var(--amber);color:#221803;}
+  button.primary{padding:10px 16px;border-radius:7px;border:none;font-family:'IBM Plex Sans',sans-serif;font-weight:600;font-size:13px;cursor:pointer;background:var(--amber);color:#221803;}
   button.primary.stop{background:var(--red);color:#2A0E0A;}
   button.primary:disabled{opacity:.4;cursor:not-allowed;}
-  button.secondary{padding:9px 14px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:12.5px;cursor:pointer;font-family:'Inter',sans-serif;}
+  button.secondary{padding:9px 14px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:12.5px;cursor:pointer;font-family:'IBM Plex Sans',sans-serif;}
   button.secondary:hover{border-color:var(--text-dim);}
   button.secondary:disabled{opacity:.4;cursor:not-allowed;}
   label.toggle{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-dim);}
@@ -69,13 +69,13 @@
   table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;}
   th{text-align:left;color:var(--text-dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line);}
   td{padding:7px 8px;border-bottom:1px solid var(--line);}
-  td.mono, th.mono{font-family:'JetBrains Mono',monospace;}
+  td.mono, th.mono{font-family:'IBM Plex Mono',monospace;}
   .del{cursor:pointer;color:var(--text-dim);}
   .del:hover{color:var(--red);}
 
   .summary-row, .stat-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;}
   .summary-row:last-child, .stat-row:last-child{border-bottom:none;}
-  .summary-row .val, .stat-row .val{font-family:'JetBrains Mono',monospace;color:var(--amber);}
+  .summary-row .val, .stat-row .val{font-family:'IBM Plex Mono',monospace;color:var(--amber);}
 
   .empty{color:var(--text-dim);font-size:12.5px;padding:14px 0;text-align:center;}
 
@@ -104,7 +104,7 @@
   @media (max-width:900px){.kpi-grid{grid-template-columns:1fr 1fr;}}
   .kpi-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.2);}
   .kpi-card .kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim);margin-bottom:8px;}
-  .kpi-card .kpi-value{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--text);}
+  .kpi-card .kpi-value{font-family:'IBM Plex Sans',sans-serif;font-size:22px;font-weight:700;color:var(--text);}
   .kpi-card .kpi-value.accent-red{color:var(--red);}
   .kpi-card .kpi-value.accent-amber{color:var(--amber);}
   .kpi-card .kpi-sub{font-size:11.5px;color:var(--text-dim);margin-top:4px;}
@@ -112,9 +112,52 @@
   .panel{transition:border-color .15s;}
   button.primary, button.secondary{transition:filter .1s, border-color .15s;}
   button.primary:hover:not(:disabled){filter:brightness(1.08);}
+
+  /* ================= v11: profesyonel panel teması ================= */
+  body{font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased;}
+  .panel{border-radius:8px;box-shadow:none;}
+  .panel h2, th, .kpi-card .kpi-label{text-transform:none;letter-spacing:0;}
+  .panel h2{font-size:15px;font-weight:600;color:var(--text);margin:0 0 12px;}
+  th{font-size:12px;color:var(--text-dim);}
+  .kpi-card{border-radius:8px;box-shadow:none;}
+  .kpi-card .kpi-value{font-weight:600;}
+  button.primary{background:var(--amber);color:#fff;border-radius:6px;font-weight:600;}
+  button.primary.stop{background:var(--red);color:#fff;}
+  button.secondary{border-radius:6px;background:var(--panel);}
+  #saveCycleBtn{color:#fff !important;}
+  .hint{background:var(--panel-2);}
+  .summary-row .val,.stat-row .val{color:var(--text);font-weight:600;}
+  .timecode,.status{color:var(--text-dim);}
+  .video-wrap{border-radius:6px;}
+  /* Andon şeridi: videonun altındaki çalışma/israf zaman çizgisi */
+  .strip{height:34px;background:#E3F1E7;border-color:var(--line);border-radius:4px;}
+  .seg{opacity:1;}
+  /* uygulama çubuğu */
+  header.appbar{background:var(--ink);color:#fff;padding:0;border-bottom:none;position:sticky;top:0;z-index:20;}
+  .appbar-in{max-width:1400px;margin:0 auto;padding:10px 28px 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+  .appbar h1{font-size:16px;font-weight:600;margin:0;color:#fff;}
+  .appbar .brand-mark{width:30px;height:30px;border-radius:6px;background:#fff;color:var(--ink);font-size:13px;box-shadow:none;}
+  .appbar .header-badges{margin:0 0 0 auto;}
+  .appbar .header-badge{border-color:rgba(255,255,255,.25);color:#C7D2DC;}
+  .appbar .header-badge.ok{border-color:#5FC17B;color:#fff;}
+  .appbar .header-badge .dot-live{background:#8C9BA9;}
+  .appbar .header-badge.ok .dot-live{background:#5FC17B;}
+  .tabs{display:flex;gap:2px;max-width:1400px;margin:0 auto;padding:6px 20px 0;overflow-x:auto;}
+  .tab{background:none;border:none;color:#B5C2CE;font:500 14px 'IBM Plex Sans',sans-serif;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;}
+  .tab:hover{color:#fff;}
+  .tab[aria-selected="true"]{color:#fff;border-bottom-color:#F2B84B;}
+  .tab:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #F2B84B;outline-offset:2px;}
+  .pane{display:none;}
+  .pane.on{display:block;}
+  #settingsBox>summary{display:none;}
+  .pane-pad{max-width:1400px;margin:0 auto;padding:16px 28px 0;}
+  @media (max-width:640px){.appbar-in{padding:10px 16px 0;}.appbar .header-badges{margin:0;width:100%;}.tabs{padding:4px 8px 0;}.layout{padding:14px 14px;}.kpi-wrap,.pane-pad{padding-left:14px;padding-right:14px;}}
+  .layout > #section-israf{grid-column:1 / -1;}
+  #manualAddDetails > summary{text-transform:none !important;letter-spacing:0 !important;font-size:13px !important;font-weight:600;color:var(--text-dim) !important;}
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;}}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#14171c">
+<meta name="theme-color" content="#12263A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Video Analiz">
@@ -149,97 +192,26 @@
 </div>
 
 <div id="appMain">
-<header>
-  <div class="brand-row">
-    <div class="brand-mark">🎬</div>
-    <div>
-      <h1>Video Analiz Merkezi</h1>
-      <p>Videoyu yükle, analizi başlat, israfları gör.</p>
+<header class="appbar">
+  <div class="appbar-in">
+    <div class="brand-row"><div class="brand-mark">▶</div><h1>Video Analiz Merkezi</h1></div>
+    <div class="header-badges">
+      <button class="secondary" id="installAppBtn" style="display:none;padding:4px 10px;font-size:12px;" onclick="if(deferredInstall){deferredInstall.prompt();deferredInstall=null;this.style.display='none';}">Uygulamayı yükle</button>
+      <span class="header-badge" id="badgeModel"><span class="dot-live"></span> Model yükleniyor…</span>
+      <span class="header-badge" id="badgeCloud"><span class="dot-live"></span> Yerel mod (bulut yok)</span>
+      <span class="header-badge" id="badgeCycles"><span class="dot-live"></span> 0 döngü kayıtlı</span>
     </div>
   </div>
-  <div class="header-badges">
-    <button class="secondary" id="installAppBtn" style="display:none;border-color:var(--amber);color:var(--amber);padding:4px 10px;font-size:12px;" onclick="if(deferredInstall){deferredInstall.prompt();deferredInstall=null;this.style.display='none';}">⬇ Uygulamayı yükle</button>
-    <span class="header-badge" id="badgeModel"><span class="dot-live"></span> Model yükleniyor…</span>
-    <span class="header-badge" id="badgeCloud"><span class="dot-live"></span> Yerel mod (bulut yok)</span>
-    <span class="header-badge" id="badgeCycles"><span class="dot-live"></span> 0 döngü kayıtlı</span>
-  </div>
-  <details style="margin-top:12px;">
-    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">Nasıl kullanılır? (kısa rehber için tıkla)</summary>
-    <ol style="margin:10px 0 0;padding-left:18px;color:var(--text-dim);font-size:13px;line-height:1.9;">
-      <li><b style="color:var(--text);">Video seç</b> ya da kamerayı aç.</li>
-      <li><b style="color:var(--text);">Analizi Başlat</b>'a bas, bitmesini bekle.</li>
-      <li><b style="color:var(--text);">Sonucu gör</b>; istersen "Bu Videoyu Kaydet" ile kaydedip rapor (PDF) al.</li>
-    </ol>
-  </details>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="analiz" aria-selected="true">Analiz</button>
+    <button class="tab" role="tab" data-tab="rapor" aria-selected="false">Kayıtlar ve rapor</button>
+    <button class="tab" role="tab" data-tab="ayarlar" aria-selected="false">Ayarlar</button>
+  </nav>
 </header>
 
 <div id="stepGuide" style="display:none;"></div>
 
-<div class="kpi-wrap" id="kpiWrap" style="display:none;">
-  <div class="kpi-grid" id="kpiGrid">
-    <div class="kpi-card"><div class="kpi-label">Kaydedilen Döngü</div><div class="kpi-value" id="kpiCycleCount">0</div><div class="kpi-sub" id="kpiCycleSub">henüz döngü yok</div></div>
-    <div class="kpi-card"><div class="kpi-label">Ortalama İsraf Oranı</div><div class="kpi-value accent-amber" id="kpiAvgWaste">—</div><div class="kpi-sub">tüm döngülerin ortalaması</div></div>
-    <div class="kpi-card"><div class="kpi-label">En Sık İsraf Türü</div><div class="kpi-value" id="kpiTopWaste" style="font-size:16px;">—</div><div class="kpi-sub" id="kpiTopWasteSub"></div></div>
-    <div class="kpi-card"><div class="kpi-label">Yıllık Tahmini Kayıp</div><div class="kpi-value accent-red" id="kpiAnnualCost">—</div><div class="kpi-sub">mali etki ayarlarına göre</div></div>
-  </div>
-</div>
-
-<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
-<details id="settingsBox"><summary style="cursor:pointer;color:var(--text-dim);font-size:13px;font-weight:600;">⚙ Hesap ve ayarlar</summary>
-<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
-  <button class="secondary" id="resetAllBtn" style="border-color:var(--red);color:var(--red);">🗑 Her Şeyi Sıfırla (yeni baştan başla)</button>
-</div>
-
-<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
-  <details id="cloudSettingsBox">
-    <summary style="cursor:pointer;color:var(--teal);font-size:13px;font-weight:600;">☁ Bulut Senkronizasyonu <span id="cloudStatusBadge" style="color:var(--text-dim);font-weight:400;">(bağlı değil — veriler sadece bu cihazda)</span></summary>
-    <div style="margin:10px 0 0;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--text-dim);line-height:1.7;">
-      <p style="margin:0 0 8px;color:var(--text);">Döngü verilerini (sadece bu tarayıcıda değil) buluta kaydetmek için ücretsiz bir Firebase projesi aç ve aşağıya yapıştır:</p>
-      <ol style="margin:0 0 10px;padding-left:18px;">
-        <li><a href="https://console.firebase.google.com" target="_blank" style="color:var(--teal);">console.firebase.google.com</a> adresinden ücretsiz proje oluştur.</li>
-        <li>Sol menüden <b>Build → Firestore Database</b> → "Create database" → <b>test mode</b> ile başlat.</li>
-        <li>Proje ayarları (⚙) → "Your apps" → Web (&lt;/&gt;) ekle → sana verilen <code>firebaseConfig</code> nesnesini aşağıya yapıştır.</li>
-        <li>Sol menüden <b>Build → Authentication</b> → "Get started" → <b>Email/Password</b> yöntemini aç (çoklu kullanıcı/giriş için gerekli).</li>
-      </ol>
-      <p style="margin:0 0 8px;color:var(--text-dim);">Not: bulutu bağladıktan sonra oluşturduğun <b>ilk hesap otomatik olarak yönetici</b> olur ve tam yetkiye sahip olur; sonraki hesaplar yönetici onayı (aktivasyon) bekler.</p>
-      <textarea id="firebaseConfigInput" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' style="width:100%;min-height:80px;font-family:monospace;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;"></textarea>
-      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="secondary" id="cloudConnectBtn" style="border-color:var(--teal);color:var(--teal);">Bağlan ve Senkronize Et</button>
-        <button class="secondary" id="cloudDisconnectBtn" style="border-color:var(--text-dim);color:var(--text-dim);">Bulut Bağlantısını Kaldır</button>
-      </div>
-      <p id="cloudStatusDetail" style="margin:8px 0 0;"></p>
-      <p id="authUserInfo" style="margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);display:none;"></p>
-    </div>
-  </details>
-</div>
-
-<div id="adminPanelWrap" style="max-width:1400px;margin:10px auto 0;padding:0 28px;display:none;">
-  <details id="adminPanelBox">
-    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">👑 Yönetim Paneli (yönetici)</summary>
-    <div style="margin:10px 0 0;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--text-dim);">
-      <h3 style="margin:0 0 8px;color:var(--text);font-size:14px;">Kullanıcılar ve Lisans Durumu</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px;">
-        <thead><tr style="text-align:left;color:var(--text-dim);">
-          <th style="padding:6px;">E-posta</th><th style="padding:6px;">Rol</th><th style="padding:6px;">Durum</th><th style="padding:6px;"></th>
-        </tr></thead>
-        <tbody id="adminMembersBody"></tbody>
-      </table>
-      <h3 style="margin:0 0 8px;color:var(--text);font-size:14px;">Tüm Kullanıcıların Toplam İsraf Özeti</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:12px;">
-        <thead><tr style="text-align:left;color:var(--text-dim);">
-          <th style="padding:6px;">Kullanıcı</th><th style="padding:6px;">Döngü Sayısı</th><th style="padding:6px;">Toplam İsraf (sn)</th><th style="padding:6px;">Ort. İsraf %</th>
-        </tr></thead>
-        <tbody id="adminCyclesSummaryBody"></tbody>
-      </table>
-      <button class="secondary" id="adminRefreshBtn" style="margin-top:12px;border-color:var(--teal);color:var(--teal);">🔄 Yenile</button>
-    </div>
-  </details>
-</div>
-
-
-</details>
-</div>
-
+<div class="pane on" id="pane-analiz">
 <!-- shared video panel -->
 <div class="layout">
   <div class="panel">
@@ -287,7 +259,7 @@
     </div>
     <div class="controls" style="align-items:center;">
       <label class="toggle" for="intervalSelect">Tespit sıklığı:</label>
-      <select id="intervalSelect" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-family:'Inter',sans-serif;font-size:12.5px;">
+      <select id="intervalSelect" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-family:'IBM Plex Sans',sans-serif;font-size:12.5px;">
         <option value="150">Çok sık (0.15sn) — hassas, daha çok pil/ısınma</option>
         <option value="250" selected>Sık (0.25sn) — önerilen</option>
         <option value="500">Orta (0.5sn) — uzun videolar için</option>
@@ -328,7 +300,7 @@
   <!-- ============ ELLE EKLEME (OPSİYONEL) ============ -->
   <div class="panel" id="section-israf">
     <details id="manualAddDetails">
-      <summary style="cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);">Diğer İsraf Türlerini Elle Ekle <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;">(opsiyonel, kapalı — Envanter/Fazla Üretim/Fazla İşlem/Hata için)</span></summary>
+      <summary style="cursor:pointer;font-family:'IBM Plex Sans',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);">Diğer İsraf Türlerini Elle Ekle <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;">(opsiyonel, kapalı — Envanter/Fazla Üretim/Fazla İşlem/Hata için)</span></summary>
       <div class="section-desc" style="margin-top:10px;">Bu 4 tür hareketten anlaşılamaz (ör: bir kutu hazır bekliyorsa bu "fazla envanter"dir ama kimse hareket etmiyor olabilir). Görürsen buradan kategori seçip başlangıç/bitişi işaretleyerek elle ekleyebilirsin — otomatik analizi etkilemez.</div>
       <div class="categories" id="categories"></div>
       <div class="controls">
@@ -359,7 +331,7 @@
       <button class="secondary" id="clearBtn">Tümünü temizle</button>
     </div>
     <div class="controls">
-      <button class="primary" id="saveCycleBtn" style="background:var(--teal);color:#0C2320;">Bu Videoyu Kaydet →</button>
+      <button class="primary" id="saveCycleBtn" style="background:var(--teal);color:#0C2320;">Bu Videoyu Kaydet</button>
     </div>
     
   </div>
@@ -371,10 +343,21 @@
   </div>
 </div>
 
+</div>
+<div class="pane" id="pane-rapor">
+<div class="kpi-wrap" id="kpiWrap" style="display:none;">
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card"><div class="kpi-label">Kaydedilen Döngü</div><div class="kpi-value" id="kpiCycleCount">0</div><div class="kpi-sub" id="kpiCycleSub">henüz döngü yok</div></div>
+    <div class="kpi-card"><div class="kpi-label">Ortalama İsraf Oranı</div><div class="kpi-value accent-amber" id="kpiAvgWaste">—</div><div class="kpi-sub">tüm döngülerin ortalaması</div></div>
+    <div class="kpi-card"><div class="kpi-label">En Sık İsraf Türü</div><div class="kpi-value" id="kpiTopWaste" style="font-size:16px;">—</div><div class="kpi-sub" id="kpiTopWasteSub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Yıllık Tahmini Kayıp</div><div class="kpi-value accent-red" id="kpiAnnualCost">—</div><div class="kpi-sub">mali etki ayarlarına göre</div></div>
+  </div>
+</div>
+
 <!-- ============ DÖNGÜLER / PARETO ============ -->
 <div class="layout" id="section-israf-cycles" style="grid-template-columns:1fr;">
   <div class="panel">
-    <h2>4. Kayıtlı videolar ve rapor</h2>
+    <h2>Kayıtlı videolar ve rapor</h2>
     <div class="section-desc">Kaydettiğin videolar burada birikir; ne kadar çok kayıt, o kadar güvenilir sonuç.</div>
     <table>
       <thead><tr><th>Döngü</th><th class="mono">Süre</th><th class="mono">İsraf</th><th class="mono">İsraf %</th><th></th></tr></thead>
@@ -451,6 +434,71 @@
 </div>
 
 </details></div>
+
+</div>
+<div class="pane" id="pane-ayarlar">
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
+<details id="settingsBox" open><summary style="cursor:pointer;color:var(--text-dim);font-size:13px;font-weight:600;">⚙ Hesap ve ayarlar</summary>
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
+  <button class="secondary" id="resetAllBtn" style="border-color:var(--red);color:var(--red);">🗑 Her Şeyi Sıfırla (yeni baştan başla)</button>
+</div>
+
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
+  <details id="cloudSettingsBox">
+    <summary style="cursor:pointer;color:var(--teal);font-size:13px;font-weight:600;">☁ Bulut Senkronizasyonu <span id="cloudStatusBadge" style="color:var(--text-dim);font-weight:400;">(bağlı değil — veriler sadece bu cihazda)</span></summary>
+    <div style="margin:10px 0 0;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--text-dim);line-height:1.7;">
+      <p style="margin:0 0 8px;color:var(--text);">Döngü verilerini (sadece bu tarayıcıda değil) buluta kaydetmek için ücretsiz bir Firebase projesi aç ve aşağıya yapıştır:</p>
+      <ol style="margin:0 0 10px;padding-left:18px;">
+        <li><a href="https://console.firebase.google.com" target="_blank" style="color:var(--teal);">console.firebase.google.com</a> adresinden ücretsiz proje oluştur.</li>
+        <li>Sol menüden <b>Build → Firestore Database</b> → "Create database" → <b>test mode</b> ile başlat.</li>
+        <li>Proje ayarları (⚙) → "Your apps" → Web (&lt;/&gt;) ekle → sana verilen <code>firebaseConfig</code> nesnesini aşağıya yapıştır.</li>
+        <li>Sol menüden <b>Build → Authentication</b> → "Get started" → <b>Email/Password</b> yöntemini aç (çoklu kullanıcı/giriş için gerekli).</li>
+      </ol>
+      <p style="margin:0 0 8px;color:var(--text-dim);">Not: bulutu bağladıktan sonra oluşturduğun <b>ilk hesap otomatik olarak yönetici</b> olur ve tam yetkiye sahip olur; sonraki hesaplar yönetici onayı (aktivasyon) bekler.</p>
+      <textarea id="firebaseConfigInput" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' style="width:100%;min-height:80px;font-family:monospace;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;"></textarea>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="secondary" id="cloudConnectBtn" style="border-color:var(--teal);color:var(--teal);">Bağlan ve Senkronize Et</button>
+        <button class="secondary" id="cloudDisconnectBtn" style="border-color:var(--text-dim);color:var(--text-dim);">Bulut Bağlantısını Kaldır</button>
+      </div>
+      <p id="cloudStatusDetail" style="margin:8px 0 0;"></p>
+      <p id="authUserInfo" style="margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);display:none;"></p>
+    </div>
+  </details>
+</div>
+
+<div id="adminPanelWrap" style="max-width:1400px;margin:10px auto 0;padding:0 28px;display:none;">
+  <details id="adminPanelBox">
+    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">👑 Yönetim Paneli (yönetici)</summary>
+    <div style="margin:10px 0 0;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--text-dim);">
+      <h3 style="margin:0 0 8px;color:var(--text);font-size:14px;">Kullanıcılar ve Lisans Durumu</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px;">
+        <thead><tr style="text-align:left;color:var(--text-dim);">
+          <th style="padding:6px;">E-posta</th><th style="padding:6px;">Rol</th><th style="padding:6px;">Durum</th><th style="padding:6px;"></th>
+        </tr></thead>
+        <tbody id="adminMembersBody"></tbody>
+      </table>
+      <h3 style="margin:0 0 8px;color:var(--text);font-size:14px;">Tüm Kullanıcıların Toplam İsraf Özeti</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="text-align:left;color:var(--text-dim);">
+          <th style="padding:6px;">Kullanıcı</th><th style="padding:6px;">Döngü Sayısı</th><th style="padding:6px;">Toplam İsraf (sn)</th><th style="padding:6px;">Ort. İsraf %</th>
+        </tr></thead>
+        <tbody id="adminCyclesSummaryBody"></tbody>
+      </table>
+      <button class="secondary" id="adminRefreshBtn" style="margin-top:12px;border-color:var(--teal);color:var(--teal);">🔄 Yenile</button>
+    </div>
+  </details>
+</div>
+
+
+</details>
+</div>
+
+<div class="pane-pad"><div class="panel" style="margin-top:14px;"><h2>Nasıl kullanılır</h2>
+<ol style="margin:0;padding-left:18px;color:var(--text-dim);font-size:13px;line-height:1.9;">
+<li><b style="color:var(--text);">Video seç</b> ya da kamerayı aç.</li>
+<li><b style="color:var(--text);">Analizi Başlat</b>'a bas, bitmesini bekle.</li>
+<li><b style="color:var(--text);">Sonucu gör</b>; istersen "Bu Videoyu Kaydet" ile kaydedip rapor (PDF) al.</li></ol></div></div>
+</div>
 
 <script>
 /* ================= ORTAK: nesne sınıfı çevirileri ================= */
@@ -2809,6 +2857,17 @@ window.addEventListener('beforeinstallprompt', e=>{
   e.preventDefault(); deferredInstall = e;
   const b = document.getElementById('installAppBtn'); if(b) b.style.display='inline-block';
 });
+</script>
+<script>
+function showTab(name){
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on', p.id==='pane-'+name));
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected', t.dataset.tab===name ? 'true':'false'));
+  try{ history.replaceState(null,'','#'+name); }catch(e){}
+  window.scrollTo(0,0);
+  setTimeout(()=>window.dispatchEvent(new Event('resize')),50);
+}
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
+(function(){ const h=(location.hash||'').slice(1); if(['analiz','rapor','ayarlar'].includes(h)) showTab(h); })();
 </script>
 </body>
 </html>
