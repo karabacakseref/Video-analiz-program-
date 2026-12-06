@@ -1,0 +1,2744 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Video Analiz Merkezi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<!-- Bulut senkronizasyonu (isteğe bağlı): kullanıcı kendi Firebase projesini bağlarsa döngü verileri buluta da kaydedilir -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<style>
+  :root{
+    --bg:#1B1D21; --panel:#232629; --panel-2:#2B2F33; --line:#3A3E42;
+    --text:#EDEBE6; --text-dim:#9CA0A5; --amber:#F2A93B; --teal:#4FA8A0; --red:#D6584A; --green:#5AB06B;
+
+    --c-tasima:#4FA8A0; --c-envanter:#8B7FD1; --c-hareket:#F2A93B; --c-bekleme:#D6584A;
+    --c-uretim:#5AB06B; --c-islem:#E0C24A; --c-hata:#E0607E;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;}
+  header{padding:22px 28px 16px;border-bottom:1px solid var(--line);}
+  header h1{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;margin:0 0 4px;}
+  header p{margin:0;color:var(--text-dim);font-size:13px;}
+
+  .layout{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;padding:20px 28px;max-width:1400px;margin:0 auto;}
+  @media (max-width:900px){.layout{grid-template-columns:1fr;}}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;}
+  .panel h2{font-family:'Space Grotesk',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin:0 0 14px;}
+
+  .filebar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap;}
+  .filebar label{font-size:13px;color:var(--text-dim);}
+  input[type=file]{color:var(--text-dim);font-size:12px;max-width:220px;}
+
+  .video-wrap{position:relative;width:100%;background:#000;border-radius:8px;overflow:hidden;}
+  video{width:100%;display:block;}
+  canvas.overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+
+  .timecode, .status{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--amber);margin-top:10px;min-height:16px;}
+
+  .strip-wrap{margin-top:14px;}
+  .strip{position:relative;height:30px;background:var(--panel-2);border-radius:6px;overflow:hidden;border:1px solid var(--line);}
+  .seg{position:absolute;top:0;bottom:0;opacity:.85;}
+  .strip-labels{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);margin-top:4px;}
+
+  .categories{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
+  .cat-btn{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;font-family:'Inter',sans-serif;cursor:pointer;text-align:left;}
+  .cat-btn:hover{border-color:var(--text-dim);}
+  .cat-btn.active{outline:2px solid var(--amber);}
+  .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;display:inline-block;}
+
+  .controls{display:flex;gap:10px;margin:10px 0 6px;flex-wrap:wrap;}
+  button.primary{padding:10px 16px;border-radius:7px;border:none;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:13px;cursor:pointer;background:var(--amber);color:#221803;}
+  button.primary.stop{background:var(--red);color:#2A0E0A;}
+  button.primary:disabled{opacity:.4;cursor:not-allowed;}
+  button.secondary{padding:9px 14px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:12.5px;cursor:pointer;font-family:'Inter',sans-serif;}
+  button.secondary:hover{border-color:var(--text-dim);}
+  button.secondary:disabled{opacity:.4;cursor:not-allowed;}
+  label.toggle{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-dim);}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;}
+  th{text-align:left;color:var(--text-dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line);}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);}
+  td.mono, th.mono{font-family:'JetBrains Mono',monospace;}
+  .del{cursor:pointer;color:var(--text-dim);}
+  .del:hover{color:var(--red);}
+
+  .summary-row, .stat-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;}
+  .summary-row:last-child, .stat-row:last-child{border-bottom:none;}
+  .summary-row .val, .stat-row .val{font-family:'JetBrains Mono',monospace;color:var(--amber);}
+
+  .empty{color:var(--text-dim);font-size:12.5px;padding:14px 0;text-align:center;}
+
+  .step-chip{display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:20px;background:var(--panel-2);border:1px solid var(--line);font-size:12.5px;color:var(--text-dim);}
+  .step-chip .num{width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--text-dim);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;}
+  .step-chip.done{border-color:var(--green);color:var(--text);}
+  .step-chip.done .num{background:var(--green);color:#0C2310;}
+  .step-chip.current{border-color:var(--amber);color:var(--text);background:rgba(242,169,59,0.08);}
+  .step-chip.current .num{background:var(--amber);color:#221803;}
+
+  .hint{font-size:12.5px;color:var(--text-dim);margin-top:8px;padding:9px 12px;background:var(--panel-2);border-left:3px solid var(--line);border-radius:4px;}
+  .hint.attention{border-left-color:var(--amber);color:var(--text);}
+  .section-desc{font-size:12.5px;color:var(--text-dim);margin:-8px 0 12px;line-height:1.5;}
+
+  /* ================= ÜRÜN PANOSU (KPI kartları) ================= */
+  .brand-row{display:flex;align-items:center;gap:12px;}
+  .brand-mark{width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,var(--amber),var(--teal));display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;box-shadow:0 2px 10px rgba(242,169,59,.25);}
+  .header-badges{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .header-badge{font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--line);color:var(--text-dim);display:flex;align-items:center;gap:5px;}
+  .header-badge .dot-live{width:7px;height:7px;border-radius:50%;background:var(--text-dim);}
+  .header-badge.ok .dot-live{background:var(--green);}
+  .header-badge.ok{color:var(--text);border-color:var(--green);}
+
+  .kpi-wrap{max-width:1400px;margin:18px auto 0;padding:0 28px;}
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;}
+  @media (max-width:900px){.kpi-grid{grid-template-columns:1fr 1fr;}}
+  .kpi-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.2);}
+  .kpi-card .kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim);margin-bottom:8px;}
+  .kpi-card .kpi-value{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--text);}
+  .kpi-card .kpi-value.accent-red{color:var(--red);}
+  .kpi-card .kpi-value.accent-amber{color:var(--amber);}
+  .kpi-card .kpi-sub{font-size:11.5px;color:var(--text-dim);margin-top:4px;}
+
+  .panel{transition:border-color .15s;}
+  button.primary, button.secondary{transition:filter .1s, border-color .15s;}
+  button.primary:hover:not(:disabled){filter:brightness(1.08);}
+</style>
+</head>
+<body>
+
+<!-- ================= GİRİŞ / LİSANS KAPISI =================
+     Bulut bağlanmamışsa bu hiç görünmez, araç v3'teki gibi tamamen ücretsiz/tek-cihaz modunda çalışır.
+     Bulut bağlıysa (kendi Firebase'ini bağladıysa) kullanıcı giriş yapana ve hesabı aktif olana kadar
+     asıl araç (appMain) gizli kalır. -->
+<div id="authGate" style="display:none;min-height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:20px;">
+  <div style="max-width:380px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px;">
+    <h2 style="margin:0 0 4px;font-size:18px;">Video Analiz Merkezi</h2>
+    <p id="authGateSubtitle" style="margin:0 0 16px;color:var(--text-dim);font-size:13px;">Devam etmek için giriş yap.</p>
+    <div id="authFormBox">
+      <input type="email" id="authEmail" placeholder="E-posta" style="width:100%;margin-bottom:8px;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);">
+      <input type="password" id="authPassword" placeholder="Şifre" style="width:100%;margin-bottom:10px;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);">
+      <div style="display:flex;gap:8px;">
+        <button class="secondary" id="authLoginBtn" style="flex:1;border-color:var(--teal);color:var(--teal);">Giriş Yap</button>
+        <button class="secondary" id="authSignupBtn" style="flex:1;border-color:var(--amber);color:var(--amber);">Hesap Oluştur</button>
+      </div>
+    </div>
+    <div id="authLockedBox" style="display:none;text-align:center;">
+      <p style="color:var(--red);font-size:13px;">Hesabın henüz aktif değil. Lisans/aktivasyon için yöneticinle iletişime geç.</p>
+      <button class="secondary" id="authSignOutBtn" style="border-color:var(--text-dim);color:var(--text-dim);">Çıkış Yap</button>
+    </div>
+    <p id="authStatus" style="margin:10px 0 0;font-size:12px;color:var(--text-dim);"></p>
+    <p style="margin:14px 0 0;font-size:12px;"><a href="#" id="authGoLocalLink" style="color:var(--text-dim);">Bulut bağlantısını kaldır, yerel moda dön</a></p>
+  </div>
+</div>
+
+<div id="appMain">
+<header>
+  <div class="brand-row">
+    <div class="brand-mark">🎬</div>
+    <div>
+      <h1>Video Analiz Merkezi</h1>
+      <p>Yalın üretim israf/zaman etüdü — otomatik nesne tespiti, ergonomi ve mali etki analizi bir arada.</p>
+    </div>
+  </div>
+  <div class="header-badges">
+    <span class="header-badge" id="badgeModel"><span class="dot-live"></span> Model yükleniyor…</span>
+    <span class="header-badge" id="badgeCloud"><span class="dot-live"></span> Yerel mod (bulut yok)</span>
+    <span class="header-badge" id="badgeCycles"><span class="dot-live"></span> 0 döngü kayıtlı</span>
+  </div>
+  <details style="margin-top:12px;">
+    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">▸ Nasıl kullanılır? (kısa rehber için tıkla)</summary>
+    <ol style="margin:10px 0 0;padding-left:18px;color:var(--text-dim);font-size:13px;line-height:1.9;">
+      <li><b style="color:var(--text);">Video yükle</b> — "Dosya" alanından bir video seç.</li>
+      <li><b style="color:var(--text);">İşaretle</b> — "Otomatik Analiz"i başlat, yapay zeka israfı kendisi bulur; ek olarak gördüğün başka bir israfı "Elle İsraf Ekle" bölümünden kategori seçip başlangıç/bitiş işaretleyerek ekleyebilirsin.</li>
+      <li><b style="color:var(--text);">Döngü olarak kaydet</b> — Bu videonun sonuçlarını kaydet, sonra bir sonraki videoyu yükleyip tekrarla (ne kadar çok döngü, o kadar güvenilir sonuç).</li>
+      <li><b style="color:var(--text);">Rapor al</b> — "Döngüler" bölümünden PDF raporunu indir; içinde israf oranı, öncelik sıralaması ve mali kayıp tahmini olur.</li>
+    </ol>
+  </details>
+</header>
+
+<div id="stepGuide" style="max-width:1400px;margin:14px auto 0;padding:0 28px;display:flex;gap:8px;flex-wrap:wrap;"></div>
+
+<div class="kpi-wrap">
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card"><div class="kpi-label">Kaydedilen Döngü</div><div class="kpi-value" id="kpiCycleCount">0</div><div class="kpi-sub" id="kpiCycleSub">henüz döngü yok</div></div>
+    <div class="kpi-card"><div class="kpi-label">Ortalama İsraf Oranı</div><div class="kpi-value accent-amber" id="kpiAvgWaste">—</div><div class="kpi-sub">tüm döngülerin ortalaması</div></div>
+    <div class="kpi-card"><div class="kpi-label">En Sık İsraf Türü</div><div class="kpi-value" id="kpiTopWaste" style="font-size:16px;">—</div><div class="kpi-sub" id="kpiTopWasteSub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Yıllık Tahmini Kayıp</div><div class="kpi-value accent-red" id="kpiAnnualCost">—</div><div class="kpi-sub">mali etki ayarlarına göre</div></div>
+  </div>
+</div>
+
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
+  <button class="secondary" id="resetAllBtn" style="border-color:var(--red);color:var(--red);">🗑 Her Şeyi Sıfırla (yeni baştan başla)</button>
+</div>
+
+<div style="max-width:1400px;margin:10px auto 0;padding:0 28px;">
+  <details id="cloudSettingsBox">
+    <summary style="cursor:pointer;color:var(--teal);font-size:13px;font-weight:600;">☁ Bulut Senkronizasyonu <span id="cloudStatusBadge" style="color:var(--text-dim);font-weight:400;">(bağlı değil — veriler sadece bu cihazda)</span></summary>
+    <div style="margin:10px 0 0;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--text-dim);line-height:1.7;">
+      <p style="margin:0 0 8px;color:var(--text);">Döngü verilerini (sadece bu tarayıcıda değil) buluta kaydetmek için ücretsiz bir Firebase projesi aç ve aşağıya yapıştır:</p>
+      <ol style="margin:0 0 10px;padding-left:18px;">
+        <li><a href="https://console.firebase.google.com" target="_blank" style="color:var(--teal);">console.firebase.google.com</a> adresinden ücretsiz proje oluştur.</li>
+        <li>Sol menüden <b>Build → Firestore Database</b> → "Create database" → <b>test mode</b> ile başlat.</li>
+        <li>Proje ayarları (⚙) → "Your apps" → Web (&lt;/&gt;) ekle → sana verilen <code>firebaseConfig</code> nesnesini aşağıya yapıştır.</li>
+        <li>Sol menüden <b>Build → Authentication</b> → "Get started" → <b>Email/Password</b> yöntemini aç (çoklu kullanıcı/giriş için gerekli).</li>
+      </ol>
+      <p style="margin:0 0 8px;color:var(--text-dim);">Not: bulutu bağladıktan sonra oluşturduğun <b>ilk hesap otomatik olarak yönetici</b> olur ve tam yetkiye sahip olur; sonraki hesaplar yönetici onayı (aktivasyon) bekler.</p>
+      <textarea id="firebaseConfigInput" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' style="width:100%;min-height:80px;font-family:monospace;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;"></textarea>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="secondary" id="cloudConnectBtn" style="border-color:var(--teal);color:var(--teal);">Bağlan ve Senkronize Et</button>
+        <button class="secondary" id="cloudDisconnectBtn" style="border-color:var(--text-dim);color:var(--text-dim);">Bulut Bağlantısını Kaldır</button>
+      </div>
+      <p id="cloudStatusDetail" style="margin:8px 0 0;"></p>
+      <p id="authUserInfo" style="margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);display:none;"></p>
+    </div>
+  </details>
+</div>
+
+<div id="adminPanelWrap" style="max-width:1400px;margin:10px auto 0;padding:0 28px;display:none;">
+  <details id="adminPanelBox">
+    <summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">👑 Yönetim Paneli (yönetici)</summary>
+    <div style="margin:10px 0 0;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--text-dim);">
+      <h3 style="margin:0 0 8px;color:var(--text);font-size:14px;">Kullanıcılar ve Lisans Durumu</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px;">
+        <thead><tr style="text-align:left;color:var(--text-dim);">
+          <th style="padding:6px;">E-posta</th><th style="padding:6px;">Rol</th><th style="padding:6px;">Durum</th><th style="padding:6px;"></th>
+        </tr></thead>
+        <tbody id="adminMembersBody"></tbody>
+      </table>
+      <h3 style="margin:0 0 8px;color:var(--text);font-size:14px;">Tüm Kullanıcıların Toplam İsraf Özeti</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="text-align:left;color:var(--text-dim);">
+          <th style="padding:6px;">Kullanıcı</th><th style="padding:6px;">Döngü Sayısı</th><th style="padding:6px;">Toplam İsraf (sn)</th><th style="padding:6px;">Ort. İsraf %</th>
+        </tr></thead>
+        <tbody id="adminCyclesSummaryBody"></tbody>
+      </table>
+      <button class="secondary" id="adminRefreshBtn" style="margin-top:12px;border-color:var(--teal);color:var(--teal);">🔄 Yenile</button>
+    </div>
+  </details>
+</div>
+
+<!-- shared video panel -->
+<div class="layout">
+  <div class="panel">
+    <h2>1. Video Yükle</h2>
+    <div class="filebar">
+      <label>Dosya:</label>
+      <input type="file" id="videoInput" accept="video/*">
+    </div>
+    <div class="filebar" style="margin-top:8px;">
+      <button class="secondary" id="liveCameraStartBtn" style="border-color:var(--teal);color:var(--teal);">📷 Canlı Kamera ile Başla</button>
+      <button class="secondary" id="liveCameraStopBtn" style="border-color:var(--red);color:var(--red);display:none;">⏹ Kamerayı Durdur</button>
+      <span id="liveCameraStatus" style="font-size:12px;color:var(--text-dim);margin-left:6px;"></span>
+    </div>
+    <div class="video-wrap">
+      <video id="video" controls muted></video>
+      <canvas class="overlay" id="heatCanvas"></canvas>
+      <canvas class="overlay" id="boxCanvas"></canvas>
+    </div>
+    <div class="timecode" id="timecode">00:00.00</div>
+    <div class="status" id="status">Tespit modeli yükleniyor…</div>
+
+    <div class="strip-wrap">
+      <div class="strip" id="strip"></div>
+      <div class="strip-labels"><span>0:00</span><span id="stripEnd">--:--</span></div>
+    </div>
+  </div>
+
+  <!-- ============ OTOMATİK ANALİZ (ANA YÖNTEM) ============ -->
+  <div class="panel" id="section-tespit">
+    <h2>2. Otomatik Analiz (Yapay Zeka) <span style="font-weight:400;color:var(--text-dim);font-size:11px;">— önerilen yöntem</span></h2>
+    <div class="section-desc">Videodaki insan ve nesneleri sayar, takip eder, bulduğu israfları (Taşıma, Gereksiz Hareket, isteğe bağlı Bekleme) otomatik olarak aşağıdaki Kayıtlar listesine ekler. İnternet bağlantısı gerektirir (model bir kere indirilir).</div>
+    <div class="controls">
+      <button class="primary" id="detectStartBtn" disabled>▶ Analizi Başlat</button>
+      <button class="secondary" id="detectStopBtn" disabled>Durdur</button>
+      <button class="secondary" id="detectResetBtn">Sayaçları Sıfırla</button>
+    </div>
+    <div class="controls">
+      <label class="toggle"><input type="checkbox" id="heatToggle" checked> Isı haritasını göster</label>
+      <button class="secondary" id="clearHeatBtn">Isı haritasını temizle</button>
+    </div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle" for="intervalSelect">Tespit sıklığı:</label>
+      <select id="intervalSelect" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-family:'Inter',sans-serif;font-size:12.5px;">
+        <option value="150">Çok sık (0.15sn) — hassas, daha çok pil/ısınma</option>
+        <option value="250" selected>Sık (0.25sn) — önerilen</option>
+        <option value="500">Orta (0.5sn) — uzun videolar için</option>
+        <option value="1000">Seyrek (1sn) — çok uzun videolar için</option>
+        <option value="2000">Çok seyrek (2sn) — sadece genel eğilim</option>
+      </select>
+    </div>
+    <div class="hint" id="intervalHint">Uzun videolarda (30dk+) "Orta" veya "Seyrek" seçmen analizi hızlandırır. Analiz, videoyu oynatmak yerine içeriğin kendi zaman çizelgesinde sabit adımlarla tarar.</div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle"><input type="checkbox" id="multiRunToggle" checked> Kararlılık modu: 3 kez çalıştır, ortancasını al</label>
+    </div>
+    <div class="hint">Yapay zeka modeli GPU üzerinde çalışırken aynı video için her seferinde çok küçük farklar üretebiliyor; bu bazen sonucu değiştirebiliyor. Bu seçenek açıkken analiz <b>arka arkaya 3 kez</b> yapılır ve <b>ortadaki (medyan) sonuç</b> gösterilir — tek bir şanssız çalıştırmanın raporu bozmasını engeller. Bedeli: analiz 3 kat uzun sürer. Hız önemliyse kapatabilirsin (ama o zaman sonuçlar çalıştırmalar arası değişebilir).</div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle" for="waitDetectToggle">
+        <input type="checkbox" id="waitDetectToggle" checked> "Bekleme" işaretlensin
+      </label>
+    </div>
+    <div class="hint">Kişi bir yerde durup elleriyle iş yapıyorsa (parça takma, alet kullanma vb.) gövdesi hareket etmez — bu durum, konum takibiyle gerçek beklemeden ayırt edilemez. Bu yüzden "Bekleme" ile "Ergonomi Analizi" birlikte varsayılan olarak açık gelir. <b>Not:</b> Aşağıdaki "Ergonomi Analizi"ni de açarsan, sistem bileklerin hareketine bakarak "duruyor ama elleriyle çalışıyor" durumunu ayırt edebilir ve bunu yanlışlıkla bekleme saymaz — daha doğru sonuç için ikisini birlikte açman önerilir.</div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle" for="pxPerMeter">Mesafe kalibrasyonu (opsiyonel, daha hassas sonuç için)</label>
+      <input type="number" id="pxPerMeter" min="0" placeholder="boş bırak, otomatik tahmin edilsin" style="width:190px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;">
+    </div>
+    <div class="hint">Yürüme mesafesi hiçbir şey girmene gerek kalmadan <b>otomatik</b> tahmin edilir (kişinin boyu ~1.7m referans alınarak). Daha hassas olsun istersen, videoda bildiğin bir mesafeyi (1 metrenin ekranda kaç piksel olduğunu) girip bu varsayılanı geçersiz kılabilirsin — zorunlu değil.</div>
+
+    <div id="autoDetectionStatus" class="hint">Henüz otomatik tespit çalışmadı.</div>
+    <div id="autoWasteList" style="margin-top:8px;"></div>
+
+    <h2 style="margin-top:18px;">Canlı Sayım (bu kare)</h2>
+    <div id="liveBody"><div class="empty">Analiz başladığında burada görünecek.</div></div>
+
+    <h2 style="margin-top:22px;">Ergonomi Analizi <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(basitleştirilmiş REBA/RULA, deneysel)</span></h2>
+    <div class="section-desc">İskelet takibiyle gövde/boyun/kol açılarını ölçüp kaba bir duruş riski tahmini yapar. <b>Resmi REBA/RULA hesabı değildir</b> — yük/kuvvet, bilek ve tutuş gibi faktörleri içermez, sadece açısal duruşa bakar. Ekstra bir model daha indirir ve performansı yavaşlatabilir.</div>
+    <div class="controls">
+      <label class="toggle"><input type="checkbox" id="ergoToggle" checked> Ergonomi analizini de çalıştır</label>
+    </div>
+    <div id="ergoStatus" class="hint">Kapalı.</div>
+    <div id="ergoSummary" style="margin-top:8px;"></div>
+  </div>
+
+  <!-- ============ ELLE EKLEME (OPSİYONEL) ============ -->
+  <div class="panel" id="section-israf">
+    <details id="manualAddDetails">
+      <summary style="cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);">▸ 3. Diğer İsraf Türlerini Elle Ekle <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;">(opsiyonel, kapalı — Envanter/Fazla Üretim/Fazla İşlem/Hata için)</span></summary>
+      <div class="section-desc" style="margin-top:10px;">Bu 4 tür hareketten anlaşılamaz (ör: bir kutu hazır bekliyorsa bu "fazla envanter"dir ama kimse hareket etmiyor olabilir). Görürsen buradan kategori seçip başlangıç/bitişi işaretleyerek elle ekleyebilirsin — otomatik analizi etkilemez.</div>
+      <div class="categories" id="categories"></div>
+      <div class="controls">
+        <button class="primary" id="startBtn" disabled>▶ Başlangıcı İşaretle</button>
+        <button class="primary stop" id="endBtn" disabled>■ Bitişi İşaretle</button>
+        <button class="secondary" id="cancelPendingBtn" disabled>İptal</button>
+      </div>
+      <div class="hint attention" id="hint">Önce bir video yükleyin ve israf türü seçin.</div>
+    </details>
+  </div>
+</div>
+
+<!-- ============ İSRAF ALT PANELLER ============ -->
+<div class="layout" id="section-israf-bottom">
+  <div class="panel">
+    <h2>4. Kayıtları Kontrol Et</h2>
+    <div class="section-desc">Otomatik bulunan ve elle eklediğin tüm israflar burada birlikte listelenir. Yanlış olanı ✕ ile silebilirsin.</div>
+    <table>
+      <thead><tr><th>Tür</th><th class="mono">Başlangıç</th><th class="mono">Bitiş</th><th class="mono">Süre</th><th class="mono">Adım Mesafesi</th><th></th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+    <div class="empty" id="emptyMsg">Henüz kayıt yok.</div>
+    <div class="controls">
+      <button class="secondary" id="exportBtn">Bu Video İçin PDF İndir</button>
+      <button class="secondary" id="clearBtn">Tümünü temizle</button>
+    </div>
+    <div class="controls">
+      <button class="primary" id="saveCycleBtn" style="background:var(--teal);color:#0C2320;">5. Bu Videoyu Döngü Olarak Kaydet →</button>
+    </div>
+    <div class="hint">Bir işi birden fazla videoda/tekrarında incelemek için: bu videoyu işaretledikten sonra "Döngü Olarak Kaydet"e bas, sonra bir sonraki videoyu yükle (adım 1'e dön). Döngüler aşağıda birikir.</div>
+  </div>
+  <div class="panel">
+    <h2>Özet</h2>
+    <div id="summaryBody"></div>
+    <div id="summaryRecommendations" style="margin-top:14px;"></div>
+  </div>
+</div>
+
+<!-- ============ DÖNGÜLER / PARETO ============ -->
+<div class="layout" id="section-israf-cycles" style="grid-template-columns:1fr;">
+  <div class="panel">
+    <h2>6. Döngüler ve Genel Rapor</h2>
+    <div class="section-desc">Kaydettiğin her döngü (video) burada listelenir. En az bir döngü kaydettiğinde ortalama israf oranı ve öncelik sıralaması otomatik hesaplanır — ne kadar çok döngü, o kadar güvenilir.</div>
+    <table>
+      <thead><tr><th>Döngü</th><th class="mono">Süre</th><th class="mono">İsraf</th><th class="mono">İsraf %</th><th></th></tr></thead>
+      <tbody id="cycleBody"></tbody>
+    </table>
+    <div class="empty" id="cycleEmpty">Henüz döngü kaydedilmedi — önce yukarıdaki adım 4'ü tamamla.</div>
+
+    <div id="cycleAggregate" style="margin-top:14px;"></div>
+
+    <h2 style="margin-top:22px;">Yamazumi Grafiği <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(hat dengeleme)</span></h2>
+    <div class="section-desc">Her döngü bir istasyon/operatör gibi ele alınır; yığılmış çubuk, değer katan süreyi ve israf türlerini gösterir. Kırmızı çizgi, girdiğin takt süresini aşan istasyonları (darboğazları) ortaya çıkarır.</div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle">Takt Süresi (saniye)</label>
+      <input type="number" id="taktTime" value="30" min="0" style="width:90px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;">
+    </div>
+    <div style="margin-top:10px;"><canvas id="yamazumiChart" height="220"></canvas></div>
+    <div class="empty" id="yamazumiEmpty">Grafik için en az bir döngü kaydetmelisin.</div>
+    <div id="taktResult" style="margin-top:8px;"></div>
+
+    <h2 style="margin-top:22px;">Trend <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(israf oranı zamanla azalıyor mu?)</span></h2>
+    <div style="margin-top:10px;"><canvas id="trendChart" height="160"></canvas></div>
+    <div class="empty" id="trendEmpty">Trend için en az 2 döngü kaydetmelisin.</div>
+
+    <h2 style="margin-top:22px;">Pareto Analizi <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(hangi israfa önce odaklanmalı?)</span></h2>
+    <div class="section-desc">Kategoriler israf süresine göre büyükten küçüğe sıralanır. "⭐ öncelik" işaretli olanlar toplam israfın %80'ini oluşturur — iyileştirmeye buradan başla.</div>
+    <table>
+      <thead><tr><th>İsraf Türü</th><th class="mono">Toplam Süre</th><th class="mono">Pay</th><th class="mono">Kümülatif</th><th></th></tr></thead>
+      <tbody id="paretoBody"></tbody>
+    </table>
+    <div class="empty" id="paretoEmpty">Henüz döngü verisi yok.</div>
+
+    <div class="controls">
+      <button class="secondary" id="exportParetoBtn">7. Genel Rapor İndir (PDF)</button>
+    </div>
+
+    <h2 style="margin-top:26px;">Mali Etki Hesaplayıcı <span style="font-weight:400;color:var(--text-dim);font-size:11px;">(opsiyonel)</span></h2>
+    <div class="section-desc">İsrafı doğrudan paraya çevirir — yönetime sunarken en ikna edici rakam budur. Değerleri kendi durumuna göre değiştirebilirsin.</div>
+    <div class="controls" style="align-items:center;">
+      <label class="toggle">Saatlik işçilik maliyeti (₺)</label>
+      <input type="number" id="costPerHour" value="150" min="0" style="width:90px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;">
+      <label class="toggle">Günde kaç kez tekrarlanıyor</label>
+      <input type="number" id="cyclesPerDay" value="1" min="0" style="width:70px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;">
+      <label class="toggle">Yılda çalışma günü</label>
+      <input type="number" id="workDaysPerYear" value="250" min="0" style="width:80px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;">
+    </div>
+    <div id="financialImpact" style="margin-top:10px;"><div class="empty">Hesaplama için en az bir döngü kaydetmelisin.</div></div>
+  </div>
+</div>
+
+<!-- ============ TESPİT ALT PANELLER ============ -->
+<div class="layout" id="section-tespit-bottom">
+  <div class="panel">
+    <h2>Toplam Benzersiz Nesne (video boyunca)</h2>
+    <table>
+      <thead><tr><th>Sınıf</th><th class="mono">Benzersiz Sayım</th></tr></thead>
+      <tbody id="cumBody"></tbody>
+    </table>
+    <div class="empty" id="cumEmpty">Henüz veri yok.</div>
+    <div class="controls">
+      <button class="secondary" id="exportDetectBtn">PDF Raporu İndir</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Nasıl çalışır</h2>
+    <div class="stat-row"><span>Model</span><span class="val">COCO-SSD (80 sınıf)</span></div>
+    <div class="stat-row"><span>Takip</span><span class="val">Orantılı mesafe eşleştirme</span></div>
+    <div class="stat-row"><span>Isı haritası</span><span class="val">Merkez nokta birikimi</span></div>
+    <div class="stat-row"><span>Veri</span><span class="val">Tamamen tarayıcıda, yerel</span></div>
+  </div>
+</div>
+
+<script>
+/* ================= ORTAK: nesne sınıfı çevirileri ================= */
+const CLASS_TR = {
+  person:'İnsan', bicycle:'Bisiklet', car:'Araba', motorcycle:'Motosiklet', airplane:'Uçak',
+  bus:'Otobüs', train:'Tren', truck:'Kamyon', boat:'Tekne', 'traffic light':'Trafik Işığı',
+  'fire hydrant':'Yangın Musluğu', 'stop sign':'Dur Tabelası', 'parking meter':'Parkmetre',
+  bench:'Bank', bird:'Kuş', cat:'Kedi', dog:'Köpek', horse:'At', sheep:'Koyun', cow:'İnek',
+  elephant:'Fil', bear:'Ayı', zebra:'Zebra', giraffe:'Zürafa', backpack:'Sırt Çantası',
+  umbrella:'Şemsiye', handbag:'El Çantası', tie:'Kravat', suitcase:'Bavul', frisbee:'Frizbi',
+  skis:'Kayak', snowboard:'Snowboard', 'sports ball':'Top', kite:'Uçurtma',
+  'baseball bat':'Beyzbol Sopası', 'baseball glove':'Beyzbol Eldiveni', skateboard:'Kaykay',
+  surfboard:'Sörf Tahtası', 'tennis racket':'Tenis Raketi', bottle:'Şişe', 'wine glass':'Kadeh',
+  cup:'Bardak', fork:'Çatal', knife:'Bıçak', spoon:'Kaşık', bowl:'Kase', banana:'Muz',
+  apple:'Elma', sandwich:'Sandviç', orange:'Portakal', broccoli:'Brokoli', carrot:'Havuç',
+  'hot dog':'Sosisli Sandviç', pizza:'Pizza', donut:'Donut', cake:'Pasta', chair:'Sandalye',
+  couch:'Koltuk', 'potted plant':'Saksı Bitkisi', bed:'Yatak', 'dining table':'Masa',
+  toilet:'Tuvalet', tv:'Televizyon', laptop:'Dizüstü Bilgisayar', mouse:'Bilgisayar Faresi',
+  remote:'Kumanda', keyboard:'Klavye', 'cell phone':'Cep Telefonu', microwave:'Mikrodalga Fırın',
+  oven:'Fırın', toaster:'Tost Makinesi', sink:'Lavabo', refrigerator:'Buzdolabı', book:'Kitap',
+  clock:'Saat', vase:'Vazo', scissors:'Makas', 'teddy bear':'Oyuncak Ayı',
+  'hair drier':'Saç Kurutma Makinesi', toothbrush:'Diş Fırçası'
+};
+function trClass(cls){ return CLASS_TR[cls] || cls; }
+
+/* ================= ORTAK: ilerleme çubuğu ================= */
+const stepGuideEl = document.getElementById('stepGuide');
+const STEPS = [
+  {n:1, label:'Video Yükle', done: ()=> !!video.src},
+  {n:2, label:'İşaretle / Tespit Et', done: ()=> records.length>0 || cycles.length>0},
+  {n:3, label:'Döngü Olarak Kaydet', done: ()=> cycles.length>0},
+  {n:4, label:'Rapor Al', done: ()=> false},
+];
+function renderStepGuide(){
+  let currentAssigned = false;
+  stepGuideEl.innerHTML = STEPS.map(s=>{
+    const isDone = s.done();
+    let cls = '';
+    if(isDone) cls = 'done';
+    else if(!currentAssigned){ cls = 'current'; currentAssigned = true; }
+    return `<div class="step-chip ${cls}"><span class="num">${isDone?'✓':s.n}</span>${s.label}</div>`;
+  }).join('');
+}
+
+/* ================= ORTAK: video ================= */
+const video = document.getElementById('video');
+const videoInput = document.getElementById('videoInput');
+const timecodeEl = document.getElementById('timecode');
+const boxCanvas = document.getElementById('boxCanvas');
+const heatCanvas = document.getElementById('heatCanvas');
+const boxCtx = boxCanvas.getContext('2d');
+const heatCtx = heatCanvas.getContext('2d');
+const strip = document.getElementById('strip');
+const stripEnd = document.getElementById('stripEnd');
+let videoDuration = 0;
+let currentVideoName = '';
+let currentVideoURL = null; // eski blob URL'lerini bellekten serbest bırakmak için
+let isLiveMode = false; // true iken video, bir dosya yerine canlı kamera akışıdır (getUserMedia)
+let liveStream = null;
+
+function fmt(t){
+  if(isNaN(t)) return '00:00.00';
+  const m = Math.floor(t/60);
+  const s = (t%60).toFixed(2).padStart(5,'0');
+  return `${String(m).padStart(2,'0')}:${s}`;
+}
+
+function setCanvasSize(){
+  const w = video.videoWidth, h = video.videoHeight;
+  if(!w || !h) return;
+  [boxCanvas, heatCanvas].forEach(c=>{ c.width = w; c.height = h; });
+}
+
+videoInput.addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  // Stabilite: analiz sürerken video değiştirilirse, arka plandaki analiz döngüsü eski videonun
+  // zaman çizelgesinde "seekTo" bekleyen bir promise'de asılı kalabilir ve yeni videoya karışabilir.
+  // Bu yüzden video değiştirmeden önce çalışan analizi kesin olarak durduruyoruz.
+  if(running){
+    running = false;
+    detectStartBtn.disabled = false;
+    detectStopBtn.disabled = true;
+  }
+  stopLiveCamera(); // dosyaya geçiliyorsa açık kamera varsa kapat
+  if(currentVideoURL) URL.revokeObjectURL(currentVideoURL); // önceki videonun belleğini serbest bırak
+  currentVideoURL = URL.createObjectURL(file);
+  video.src = currentVideoURL;
+  currentVideoName = file.name;
+  records = [];
+  renderLog();
+  updateWasteControls();
+  resetDetection();
+  const manualDetails = document.getElementById('manualAddDetails');
+  if(manualDetails) manualDetails.open = false;
+});
+
+/* ================= CANLI KAMERA (opsiyonel; kayıtlı video yerine) ================= */
+const liveCameraStartBtn = document.getElementById('liveCameraStartBtn');
+const liveCameraStopBtn = document.getElementById('liveCameraStopBtn');
+const liveCameraStatus = document.getElementById('liveCameraStatus');
+
+liveCameraStartBtn.addEventListener('click', async ()=>{
+  if(running){
+    running = false;
+    detectStartBtn.disabled = false;
+    detectStopBtn.disabled = true;
+  }
+  liveCameraStatus.textContent = 'Kamera izni isteniyor…';
+  try{
+    // Kamera erişimi (getUserMedia) yalnızca güvenli bağlamda (https veya localhost) çalışır;
+    // dosya doğrudan bilgisayarda (file://) açıldıysa bazı tarayıcılarda engellenebilir —
+    // en sağlıklısı bu dosyayı bir web adresinde (https) barındırmaktır.
+    liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  }catch(err){
+    console.error(err);
+    liveCameraStatus.textContent = 'Kamera açılamadı: ' + (err.message || err) + ' (https adresinden açmayı dene)';
+    return;
+  }
+  if(currentVideoURL){ URL.revokeObjectURL(currentVideoURL); currentVideoURL = null; }
+  isLiveMode = true;
+  currentVideoName = 'Canlı Kamera';
+  video.srcObject = liveStream;
+  video.muted = true;
+  await video.play().catch(()=>{});
+  records = [];
+  renderLog();
+  updateWasteControls();
+  resetDetection();
+  videoInput.value = '';
+  multiRunToggle.checked = false;
+  multiRunToggle.disabled = true;
+  liveCameraStartBtn.style.display = 'none';
+  liveCameraStopBtn.style.display = '';
+  liveCameraStatus.textContent = '🔴 Canlı kamera açık.';
+});
+
+liveCameraStopBtn.addEventListener('click', ()=>{
+  if(running){
+    running = false;
+    detectStartBtn.disabled = false;
+    detectStopBtn.disabled = true;
+  }
+  stopLiveCamera();
+});
+
+function stopLiveCamera(){
+  if(liveStream){
+    liveStream.getTracks().forEach(tr=>tr.stop());
+    liveStream = null;
+  }
+  if(isLiveMode){
+    video.srcObject = null;
+    isLiveMode = false;
+    multiRunToggle.disabled = false;
+    liveCameraStartBtn.style.display = '';
+    liveCameraStopBtn.style.display = 'none';
+    liveCameraStatus.textContent = '';
+  }
+}
+
+video.addEventListener('loadedmetadata', ()=>{
+  if(isLiveMode){
+    // Canlı akışın sabit bir süresi (duration) yoktur — "seekTo" ile ileri sarma burada kullanılamaz;
+    // analiz bittiğinde gerçek geçen süre videoDuration olarak ayarlanacak (bkz. runLiveAnalysis).
+    stripEnd.textContent = 'CANLI';
+    setCanvasSize();
+    updateWasteControls();
+    detectStartBtn.disabled = !model;
+    renderStepGuide();
+    return;
+  }
+  videoDuration = video.duration;
+  stripEnd.textContent = fmt(videoDuration);
+  setCanvasSize();
+  updateWasteControls();
+  detectStartBtn.disabled = !model;
+  renderStepGuide();
+});
+
+video.addEventListener('timeupdate', ()=>{
+  timecodeEl.textContent = fmt(video.currentTime);
+});
+
+/* ================= İSRAF İŞARETLEME ================= */
+const CATEGORIES = [
+  {id:'tasima',   name:'Taşıma',              color:'var(--c-tasima)'},
+  {id:'envanter', name:'Envanter',            color:'var(--c-envanter)'},
+  {id:'hareket',  name:'Gereksiz Hareket',    color:'var(--c-hareket)'},
+  {id:'bekleme',  name:'Bekleme',             color:'var(--c-bekleme)'},
+  {id:'uretim',   name:'Fazla Üretim',        color:'var(--c-uretim)'},
+  {id:'islem',    name:'Fazla İşlem',         color:'var(--c-islem)'},
+  {id:'hata',     name:'Hata / Yeniden İşlem',color:'var(--c-hata)'},
+];
+
+// Her israf türü için standart yalın üretim (lean/kaizen) iyileştirme önerileri.
+// Genel geçer öneriler — sürece özel detay için sahada gözlem gerekir.
+const RECOMMENDATIONS = {
+  tasima: [
+    'Sık kullanılan malzeme/aleti operatöre yakınlaştır (nokta kullanım ilkesi).',
+    'İş istasyonları arası mesafeyi azaltacak şekilde yerleşimi (layout) gözden geçir.',
+    'Kişinin kat ettiği yolu haritalayan bir spagetti diyagramı çıkar.',
+    'Malzemenin operatöre gelmesini sağla (kanban/pull), operatörün malzemeye gitmesini değil.',
+  ],
+  hareket: [
+    'İş istasyonunu ergonomik düzenle — sık kullanılan aletler el mesafesinde olsun.',
+    'Standart iş talimatı oluşturup gereksiz arama/dolaşmayı ortadan kaldır.',
+    '5S uygula (sırala, düzenle, temizle, standartlaştır, sürdür).',
+  ],
+  bekleme: [
+    'Yamazumi grafiğine bakıp darboğaz (takt süresini aşan) istasyonu dengele.',
+    'Malzeme/parçaları önceden hazırla (kitting) — operatör beklemesin.',
+    'Makine arızalarını azaltmak için önleyici bakım planı oluştur.',
+  ],
+  envanter: [
+    'Parti (batch) büyüklüğünü küçültüp JIT (tam zamanında üretim) yaklaşımına geç.',
+    'Stok alanı için görsel max-min sınırları belirle.',
+    'Kanban kartlarıyla stok seviyesini görselleştir.',
+  ],
+  uretim: [
+    'Pull (çekme) sistemine geç — sadece bir sonraki adımın talep ettiği kadar üret.',
+    'Parti büyüklüğünü küçültüp esnekliği artır.',
+  ],
+  islem: [
+    'Her işlem adımının değer katıp katmadığını sorgula (VA/NVA analizi).',
+    'Gereksiz kontrol/onay adımlarını kaldır, standart iş talimatını sadeleştir.',
+  ],
+  hata: [
+    'Hatayı kaynağında önleyecek bir poka-yoke (hata önleyici düzenek) tasarla.',
+    'Kök neden analizi yap (5 Neden veya balık kılçığı diyagramı).',
+  ],
+};
+
+let selectedCat = null;
+let pendingStart = null;
+let records = [];
+const pxPerMeterInput = document.getElementById('pxPerMeter');
+const ASSUMED_PERSON_HEIGHT_M = 1.7; // ortalama yetişkin boyu — otomatik mesafe tahmini için referans
+
+function distToText(m){
+  return `${m.toFixed(1)} m`;
+}
+
+// Bir karedeki piksel hareketini metreye çevirir. Elle kalibrasyon girilmişse onu kullanır;
+// girilmemişse kişinin kutu yüksekliğini "yaklaşık boyu" kabul edip otomatik tahmin yapar —
+// hiçbir şey girmeye gerek kalmaz. Kamera açısına göre bu tahmin kabaca doğrudur, kesin değildir.
+function frameDistanceMeters(pixelDist, bboxHeightPx){
+  const ppm = parseFloat(pxPerMeterInput.value);
+  if(ppm && ppm > 0) return pixelDist / ppm;
+  const autoPxPerMeter = (bboxHeightPx || 300) / ASSUMED_PERSON_HEIGHT_M;
+  return pixelDist / autoPxPerMeter;
+}
+
+function addAutoRecord(catId, start, end, distanceM){
+  const cat = CATEGORIES.find(c=>c.id===catId);
+  if(!cat) return;
+  // çok kısa veya önceki bir otomatik kayıtla çakışanı ekleme
+  const overlaps = records.some(r => r.auto && r.cat.id===catId && Math.abs(r.start-start) < 0.5 && Math.abs(r.end-end) < 0.5);
+  if(overlaps) return;
+  records.push({cat, start, end, auto:true, distanceM: distanceM||0});
+  renderLog();
+  if(typeof updateAutoDetectionSummary === 'function') updateAutoDetectionSummary();
+}
+
+const catWrap = document.getElementById('categories');
+const startBtn = document.getElementById('startBtn');
+const endBtn = document.getElementById('endBtn');
+const cancelPendingBtn = document.getElementById('cancelPendingBtn');
+const hint = document.getElementById('hint');
+const logBody = document.getElementById('logBody');
+const emptyMsg = document.getElementById('emptyMsg');
+const summaryBody = document.getElementById('summaryBody');
+
+CATEGORIES.forEach(cat=>{
+  const btn = document.createElement('button');
+  btn.className = 'cat-btn';
+  btn.innerHTML = `<span class="dot" style="background:${cat.color}"></span>${cat.name}`;
+  btn.addEventListener('click', ()=>{
+    selectedCat = cat;
+    document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    updateWasteControls();
+  });
+  catWrap.appendChild(btn);
+});
+
+function updateWasteControls(){
+  const hasVideo = !!video.src;
+  const hasCat = !!selectedCat;
+  startBtn.disabled = !(hasVideo && hasCat) || pendingStart !== null;
+  endBtn.disabled = pendingStart === null;
+  cancelPendingBtn.disabled = pendingStart === null;
+  if(!hasVideo) hint.textContent = 'Önce bir video yükleyin ve israf türü seçin.';
+  else if(!hasCat) hint.textContent = 'Bir israf türü seçin.';
+  else if(pendingStart !== null) hint.textContent = `"${selectedCat.name}" başladı: ${fmt(pendingStart)} — bitiş, başlangıçtan sonraki bir ana denk gelmeli. Takılırsan "İptal"e bas.`;
+  else hint.textContent = 'Başlangıcı işaretlemeye hazır.';
+}
+
+startBtn.addEventListener('click', ()=>{
+  pendingStart = video.currentTime;
+  updateWasteControls();
+});
+
+endBtn.addEventListener('click', ()=>{
+  const end = video.currentTime;
+  if(end <= pendingStart){
+    hint.textContent = 'Bitiş zamanı başlangıçtan sonra olmalı. Videoyu ileri al ve tekrar dene, ya da "İptal"e bas.';
+    return;
+  }
+  records.push({cat: selectedCat, start: pendingStart, end});
+  pendingStart = null;
+  renderLog();
+  updateWasteControls();
+});
+
+cancelPendingBtn.addEventListener('click', ()=>{
+  pendingStart = null;
+  updateWasteControls();
+});
+
+function renderLog(){
+  logBody.innerHTML = '';
+  emptyMsg.style.display = records.length ? 'none' : 'block';
+  records.forEach((r, i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="dot" style="background:${r.cat.color};margin-right:6px;"></span>${r.cat.name}${r.auto ? ' <span style="color:var(--text-dim);font-size:10px;">(otomatik)</span>' : ''}</td>
+      <td class="mono">${fmt(r.start)}</td>
+      <td class="mono">${fmt(r.end)}</td>
+      <td class="mono">${fmt(r.end-r.start)}</td>
+      <td class="mono">${r.distanceM ? distToText(r.distanceM) : '—'}</td>
+      <td class="del" data-i="${i}">✕</td>
+    `;
+    logBody.appendChild(tr);
+  });
+  document.querySelectorAll('.del').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      records.splice(+el.dataset.i, 1);
+      renderLog();
+    });
+  });
+  renderStrip();
+  renderSummary();
+  renderStepGuide();
+}
+
+function renderStrip(){
+  strip.innerHTML = '';
+  if(!videoDuration) return;
+  records.forEach(r=>{
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    seg.style.left = (r.start/videoDuration*100)+'%';
+    seg.style.width = Math.max((r.end-r.start)/videoDuration*100, 0.3)+'%';
+    seg.style.background = r.cat.color;
+    seg.title = `${r.cat.name}: ${fmt(r.start)} - ${fmt(r.end)}`;
+    strip.appendChild(seg);
+  });
+}
+
+function renderSummary(){
+  summaryBody.innerHTML = '';
+  if(!records.length){
+    summaryBody.innerHTML = '<div class="empty">Henüz veri yok.</div>';
+    return;
+  }
+  const totals = {};
+  let grandTotal = 0;
+  records.forEach(r=>{
+    const d = r.end - r.start;
+    totals[r.cat.id] = (totals[r.cat.id]||0) + d;
+    grandTotal += d;
+  });
+  CATEGORIES.forEach(cat=>{
+    if(!totals[cat.id]) return;
+    const row = document.createElement('div');
+    row.className = 'summary-row';
+    row.innerHTML = `<span><span class="dot" style="background:${cat.color};margin-right:6px;"></span>${cat.name}</span><span class="val">${fmt(totals[cat.id])}</span>`;
+    summaryBody.appendChild(row);
+  });
+  const row = document.createElement('div');
+  row.className = 'summary-row';
+  row.style.fontWeight = '600';
+  row.innerHTML = `<span>Toplam İsraf</span><span class="val">${fmt(grandTotal)}</span>`;
+  summaryBody.appendChild(row);
+
+  const totalDistM = records.reduce((s,r)=>s+(r.distanceM||0), 0);
+  if(totalDistM > 0){
+    const rowD = document.createElement('div');
+    rowD.className = 'summary-row';
+    rowD.innerHTML = `<span>Toplam Adım Mesafesi (Yürüme)</span><span class="val">${distToText(totalDistM)}</span>`;
+    summaryBody.appendChild(rowD);
+  }
+
+  if(videoDuration){
+    const pct = (grandTotal/videoDuration*100).toFixed(1);
+    const row2 = document.createElement('div');
+    row2.className = 'summary-row';
+    row2.innerHTML = `<span>Video Süresine Oranı</span><span class="val">%${pct}</span>`;
+    summaryBody.appendChild(row2);
+  }
+
+  // Bulunan israf türlerine göre (en büyükten küçüğe) iyileştirme önerileri
+  const recEl = document.getElementById('summaryRecommendations');
+  const sortedIds = Object.keys(totals).sort((a,b)=>totals[b]-totals[a]);
+  if(sortedIds.length){
+    recEl.innerHTML = `<h2 style="margin-bottom:8px;font-size:15px;">İyileştirme Önerileri</h2>` +
+      sortedIds.filter(id=>RECOMMENDATIONS[id]).map(id=>{
+        const cat = CATEGORIES.find(c=>c.id===id);
+        const items = RECOMMENDATIONS[id].map(r=>`<li>${r}</li>`).join('');
+        return `<div style="margin-bottom:12px;">
+          <div style="font-weight:600;font-size:13px;margin-bottom:4px;"><span class="dot" style="background:${cat.color};margin-right:6px;"></span>${cat.name} <span style="color:var(--text-dim);font-weight:400;">(${fmt(totals[id])})</span></div>
+          <ul style="margin:0;padding-left:20px;color:var(--text-dim);font-size:12px;line-height:1.7;">${items}</ul>
+        </div>`;
+      }).join('');
+  } else {
+    recEl.innerHTML = '';
+  }
+}
+
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  records = [];
+  renderLog();
+  updateAutoDetectionSummary();
+});
+
+/* ================= DÖNGÜLER (ÇOKLU VİDEO) ================= */
+// Kalıcı hafıza: döngüler tarayıcının yerel deposuna (localStorage) otomatik kaydedilir.
+// Böylece sekme kapansa, sayfa yenilense veya tarayıcı çökse bile toplanan veriler kaybolmaz —
+// bulut sunucusu olmayan bu tek-dosyalık araç için en kritik eksikti.
+const CYCLES_STORAGE_KEY = 'video_analiz_merkezi_cycles_v1';
+
+function saveCyclesToStorage(){
+  try{
+    localStorage.setItem(CYCLES_STORAGE_KEY, JSON.stringify({ cycles, cycleIdCounter, savedAt: Date.now() }));
+  }catch(err){
+    console.error('Döngüler yerel depoya kaydedilemedi:', err);
+  }
+}
+
+function loadCyclesFromStorage(){
+  try{
+    const raw = localStorage.getItem(CYCLES_STORAGE_KEY);
+    if(!raw) return null;
+    return JSON.parse(raw);
+  }catch(err){
+    console.error('Yerel depodan döngüler okunamadı:', err);
+    return null;
+  }
+}
+
+function clearCyclesStorage(){
+  try{ localStorage.removeItem(CYCLES_STORAGE_KEY); }catch(err){ console.error(err); }
+}
+
+/* ================= BULUT SENKRONİZASYONU (isteğe bağlı, Firebase) ================= */
+// Kullanıcı kendi Firebase projesini bağlarsa döngü verileri tek bir Firestore dökümanında
+// (videoAnalizMerkezi/cycles) tutulur. Böylece aynı hesaba telefon/bilgisayar fark etmeden
+// her cihazdan bağlanıldığında aynı veri görülür. Bağlanılmazsa araç sadece yerel (localStorage)
+// modda çalışmaya devam eder — bulut tamamen opsiyoneldir, hiçbir temel özellik buna bağlı değildir.
+const CLOUD_CONFIG_KEY = 'video_analiz_merkezi_firebase_config';
+let cloudDb = null;
+let cloudAuth = null;
+let cloudSaveTimer = null;
+let cloudSyncing = false;
+// Giriş yapan kullanıcı bilgisi (bulut + giriş sistemi aktifken dolu olur)
+let currentUid = null;
+let currentUserEmail = null;
+let currentMemberRole = null; // 'admin' | 'worker'
+let currentMemberLicense = false;
+
+function cloudStatusUI(connected, detailText, isError){
+  const badge = document.getElementById('cloudStatusBadge');
+  const detail = document.getElementById('cloudStatusDetail');
+  if(badge){
+    badge.textContent = connected ? '(bağlı — veriler buluta da kaydediliyor)' : '(bağlı değil — veriler sadece bu cihazda)';
+    badge.style.color = connected ? 'var(--green)' : 'var(--text-dim)';
+  }
+  if(detail && detailText !== undefined){
+    detail.textContent = detailText;
+    detail.style.color = isError ? 'var(--red)' : 'var(--green)';
+  }
+  const headerBadge = document.getElementById('badgeCloud');
+  if(headerBadge){
+    if(connected && currentUserEmail){
+      headerBadge.classList.add('ok');
+      headerBadge.innerHTML = `<span class="dot-live"></span> Bulut: ${currentUserEmail}`;
+    }else if(connected){
+      headerBadge.classList.add('ok');
+      headerBadge.innerHTML = '<span class="dot-live"></span> Bulut bağlı';
+    }else{
+      headerBadge.classList.remove('ok');
+      headerBadge.innerHTML = '<span class="dot-live"></span> Yerel mod (bulut yok)';
+    }
+  }
+}
+
+function initCloudFromSavedConfig(){
+  let raw;
+  try{ raw = localStorage.getItem(CLOUD_CONFIG_KEY); }catch(err){ return; }
+  if(!raw) return;
+  try{
+    const config = JSON.parse(raw);
+    connectCloud(config, /*silent=*/true);
+  }catch(err){
+    console.error('Kayıtlı bulut ayarları okunamadı:', err);
+  }
+}
+
+function connectCloud(config, silent){
+  try{
+    if(!firebase.apps || !firebase.apps.length){
+      firebase.initializeApp(config);
+    }
+    cloudDb = firebase.firestore();
+    cloudAuth = firebase.auth();
+    try{ localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(config)); }catch(e){}
+    const input = document.getElementById('firebaseConfigInput');
+    if(input) input.value = JSON.stringify(config, null, 2);
+    cloudStatusUI(true, 'Bağlandı. Giriş yapman gerekiyor.', false);
+    // appMain'i gizle, giriş ekranını göster; oturum zaten açıksa onAuthStateChanged otomatik açar.
+    document.getElementById('appMain').style.display = 'none';
+    document.getElementById('authGate').style.display = 'flex';
+    wireAuthState();
+  }catch(err){
+    console.error('Firebase bağlantı hatası:', err);
+    cloudDb = null;
+    if(!silent) cloudStatusUI(false, 'Bağlantı kurulamadı: ' + (err.message || err), true);
+  }
+}
+
+function disconnectCloud(){
+  if(cloudAuth){ try{ cloudAuth.signOut(); }catch(e){} }
+  cloudDb = null;
+  cloudAuth = null;
+  currentUid = null; currentUserEmail = null; currentMemberRole = null; currentMemberLicense = false;
+  try{ localStorage.removeItem(CLOUD_CONFIG_KEY); }catch(e){}
+  const input = document.getElementById('firebaseConfigInput');
+  if(input) input.value = '';
+  cloudStatusUI(false, 'Bulut bağlantısı kaldırıldı. Veriler yalnızca bu cihazda tutulacak.', false);
+  document.getElementById('authGate').style.display = 'none';
+  document.getElementById('appMain').style.display = '';
+  document.getElementById('adminPanelWrap').style.display = 'none';
+}
+
+function saveCyclesToCloud(){
+  if(!cloudDb || !currentUid) return;
+  // Hızlı art arda değişikliklerde (ör. birkaç kayıt peş peşe silinirken) her değişiklikte ayrı
+  // bulut yazması yapmamak için kısa bir gecikmeyle (debounce) tek seferde gönderiyoruz.
+  if(cloudSaveTimer) clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(()=>{
+    cloudDb.collection('cycles').doc(currentUid).set({
+      cycles, cycleIdCounter, savedAt: Date.now(),
+      ownerEmail: currentUserEmail || null
+    }).then(()=>{
+      cloudStatusUI(true, 'Son değişiklikler buluta kaydedildi (' + new Date().toLocaleTimeString('tr-TR') + ').', false);
+    }).catch(err=>{
+      console.error('Bulut kaydı başarısız:', err);
+      cloudStatusUI(true, 'Bulut kaydı başarısız: ' + (err.message || err), true);
+    });
+  }, 800);
+}
+
+function loadCyclesFromCloud(){
+  if(!cloudDb || !currentUid || cloudSyncing) return;
+  cloudSyncing = true;
+  cloudDb.collection('cycles').doc(currentUid).get().then(snap=>{
+    cloudSyncing = false;
+    if(snap.exists){
+      const data = snap.data();
+      if(Array.isArray(data.cycles)){
+        cycles = data.cycles;
+        cycleIdCounter = data.cycleIdCounter || (cycles.length+1);
+        saveCyclesToStorage();
+        renderCycles();
+        cloudStatusUI(true, 'Bulut verisi yüklendi (' + cycles.length + ' döngü).', false);
+        return;
+      }
+    }
+    // Buluta hiç veri yazılmamış ama yerelde varsa, ilk senkronizasyonu yerelden buluta yap.
+    cloudStatusUI(true, 'Bulutta kayıtlı veri yok, bu cihazdaki veriler buluta gönderiliyor…', false);
+    saveCyclesToCloud();
+  }).catch(err=>{
+    cloudSyncing = false;
+    console.error('Bulut verisi okunamadı:', err);
+    cloudStatusUI(true, 'Bulut verisi okunamadı: ' + (err.message || err), true);
+  });
+}
+
+/* ================= GİRİŞ SİSTEMİ + LİSANS/ROL MANTIĞI ================= */
+let authStateWired = false;
+
+function wireAuthState(){
+  if(authStateWired || !cloudAuth) return;
+  authStateWired = true;
+  cloudAuth.onAuthStateChanged(user=>{
+    if(user){
+      document.getElementById('authFormBox').style.display = 'none';
+      document.getElementById('authStatus').textContent = 'Giriş yapılıyor, hesap bilgileri kontrol ediliyor…';
+      ensureMemberDoc(user);
+    }else{
+      currentUid = null; currentUserEmail = null; currentMemberRole = null; currentMemberLicense = false;
+      document.getElementById('authFormBox').style.display = '';
+      document.getElementById('authLockedBox').style.display = 'none';
+      document.getElementById('authStatus').textContent = '';
+      document.getElementById('appMain').style.display = 'none';
+      document.getElementById('authGate').style.display = 'flex';
+      document.getElementById('adminPanelWrap').style.display = 'none';
+    }
+  });
+}
+
+function ensureMemberDoc(user){
+  const memberRef = cloudDb.collection('members').doc(user.uid);
+  memberRef.get().then(snap=>{
+    if(snap.exists){
+      const data = snap.data();
+      finishLogin(user, data.role, data.licenseActive);
+      return;
+    }
+    // Bu kullanıcı için henüz üyelik kaydı yok — bu projede hiç üye yoksa ilk kullanıcı yönetici olur.
+    cloudDb.collection('members').limit(1).get().then(all=>{
+      const isFirst = all.empty;
+      const role = isFirst ? 'admin' : 'worker';
+      const licenseActive = isFirst;
+      memberRef.set({
+        email: user.email, role, licenseActive, createdAt: Date.now()
+      }).then(()=>{
+        finishLogin(user, role, licenseActive);
+      });
+    });
+  }).catch(err=>{
+    console.error('Üyelik bilgisi okunamadı:', err);
+    document.getElementById('authStatus').textContent = 'Üyelik bilgisi okunamadı: ' + (err.message || err);
+  });
+}
+
+function finishLogin(user, role, licenseActive){
+  currentUid = user.uid;
+  currentUserEmail = user.email;
+  currentMemberRole = role;
+  currentMemberLicense = !!licenseActive;
+  document.getElementById('authStatus').textContent = '';
+
+  if(!currentMemberLicense){
+    document.getElementById('authFormBox').style.display = 'none';
+    document.getElementById('authLockedBox').style.display = '';
+    document.getElementById('appMain').style.display = 'none';
+    return;
+  }
+
+  // Hesap aktif: araca gir.
+  document.getElementById('authGate').style.display = 'none';
+  document.getElementById('appMain').style.display = '';
+  const info = document.getElementById('authUserInfo');
+  info.style.display = '';
+  info.innerHTML = `Giriş yapan: <b style="color:var(--text);">${currentUserEmail}</b> (${role==='admin'?'yönetici':'çalışan'}) — <a href="#" id="authSignOutLink" style="color:var(--text-dim);">çıkış yap</a>`;
+  document.getElementById('authSignOutLink').addEventListener('click', e=>{ e.preventDefault(); cloudAuth.signOut(); });
+
+  document.getElementById('adminPanelWrap').style.display = (role==='admin') ? '' : 'none';
+  cloudStatusUI(true, undefined, false);
+
+  loadCyclesFromCloud();
+}
+
+document.getElementById('authLoginBtn').addEventListener('click', ()=>{
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPassword').value;
+  if(!email || !pass){ document.getElementById('authStatus').textContent = 'E-posta ve şifre gerekli.'; return; }
+  document.getElementById('authStatus').textContent = 'Giriş yapılıyor…';
+  cloudAuth.signInWithEmailAndPassword(email, pass).catch(err=>{
+    document.getElementById('authStatus').textContent = 'Giriş başarısız: ' + (err.message || err);
+  });
+});
+
+document.getElementById('authSignupBtn').addEventListener('click', ()=>{
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPassword').value;
+  if(!email || !pass){ document.getElementById('authStatus').textContent = 'E-posta ve şifre gerekli.'; return; }
+  if(pass.length < 6){ document.getElementById('authStatus').textContent = 'Şifre en az 6 karakter olmalı.'; return; }
+  document.getElementById('authStatus').textContent = 'Hesap oluşturuluyor…';
+  cloudAuth.createUserWithEmailAndPassword(email, pass).catch(err=>{
+    document.getElementById('authStatus').textContent = 'Hesap oluşturulamadı: ' + (err.message || err);
+  });
+});
+
+document.getElementById('authSignOutBtn').addEventListener('click', ()=>{
+  cloudAuth.signOut();
+});
+
+document.getElementById('authGoLocalLink').addEventListener('click', e=>{
+  e.preventDefault();
+  disconnectCloud();
+});
+
+/* ================= YÖNETİM PANELİ (sadece yönetici rolü) ================= */
+function loadAdminPanelData(){
+  if(!cloudDb || currentMemberRole !== 'admin') return;
+
+  cloudDb.collection('members').get().then(snap=>{
+    const body = document.getElementById('adminMembersBody');
+    body.innerHTML = '';
+    snap.forEach(doc=>{
+      const m = doc.data();
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td style="padding:6px;">${m.email||''}</td>
+        <td style="padding:6px;">${m.role==='admin'?'Yönetici':'Çalışan'}</td>
+        <td style="padding:6px;color:${m.licenseActive?'var(--green)':'var(--red)'};">${m.licenseActive?'Aktif':'Pasif'}</td>
+        <td style="padding:6px;"></td>`;
+      if(m.role !== 'admin'){
+        const btn = document.createElement('button');
+        btn.className = 'secondary';
+        btn.style.cssText = 'font-size:11px;padding:4px 8px;';
+        btn.textContent = m.licenseActive ? 'Pasifleştir' : 'Aktifleştir';
+        btn.addEventListener('click', ()=>{
+          cloudDb.collection('members').doc(doc.id).update({licenseActive: !m.licenseActive}).then(loadAdminPanelData);
+        });
+        tr.lastElementChild.appendChild(btn);
+      }
+      body.appendChild(tr);
+    });
+  });
+
+  cloudDb.collection('cycles').get().then(snap=>{
+    const body = document.getElementById('adminCyclesSummaryBody');
+    body.innerHTML = '';
+    snap.forEach(doc=>{
+      const data = doc.data();
+      const userCycles = Array.isArray(data.cycles) ? data.cycles : [];
+      let totalWaste = 0, totalPct = 0;
+      userCycles.forEach(c=>{ const w = cycleWaste(c); totalWaste += w.waste; totalPct += w.pct; });
+      const avgPct = userCycles.length ? (totalPct/userCycles.length) : 0;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td style="padding:6px;">${data.ownerEmail||doc.id}</td>
+        <td style="padding:6px;">${userCycles.length}</td>
+        <td style="padding:6px;">${totalWaste.toFixed(1)}</td>
+        <td style="padding:6px;">${avgPct.toFixed(1)}%</td>`;
+      body.appendChild(tr);
+    });
+  });
+}
+
+document.getElementById('adminRefreshBtn').addEventListener('click', loadAdminPanelData);
+document.getElementById('adminPanelBox').addEventListener('toggle', function(){
+  if(this.open) loadAdminPanelData();
+});
+
+let cycles = [];
+let cycleIdCounter = 1;
+
+const cycleBody = document.getElementById('cycleBody');
+const cycleEmpty = document.getElementById('cycleEmpty');
+const cycleAggregate = document.getElementById('cycleAggregate');
+const paretoBody = document.getElementById('paretoBody');
+const paretoEmpty = document.getElementById('paretoEmpty');
+
+function cycleWaste(cycle){
+  const waste = cycle.records.reduce((s,r)=>s+(r.end-r.start), 0);
+  const pct = cycle.duration ? (waste/cycle.duration*100) : 0;
+  return {waste, pct};
+}
+
+document.getElementById('saveCycleBtn').addEventListener('click', ()=>{
+  if(!records.length){
+    alert('Kaydedecek israf kaydı yok. Önce en az bir israf işaretlemelisin.');
+    return;
+  }
+
+  // Çok-turlu analiz yapıldıysa (3 tur), her turu AYRI bir döngü olarak kaydet —
+  // böylece Pareto/ortalama bu 3 turu 3 ayrı veri noktası gibi görür.
+  const manualRecs = records.filter(r=>!r.auto);
+  if(lastAllRunsData && lastAllRunsData.length > 1){
+    const baseName = currentVideoName || `Video ${cycles.length+1}`;
+    lastAllRunsData.forEach((runData, idx)=>{
+      const runRecords = manualRecs.map(r=>({cat:r.cat, start:r.start, end:r.end, distanceM:r.distanceM||0}));
+      runData.records.forEach(r=>{
+        const cat = CATEGORIES.find(c=>c.id===r.catId);
+        if(cat) runRecords.push({cat, start:r.start, end:r.end, distanceM:r.distanceM||0});
+      });
+      const ergoTot = runData.ergo ? (runData.ergo.dusuk+runData.ergo.orta+runData.ergo.yuksek) : 0;
+      cycles.push({
+        id: cycleIdCounter++,
+        name: `${baseName} (Tur ${idx+1})`,
+        duration: videoDuration,
+        records: runRecords,
+        ergo: ergoTot > 0.5 ? {...runData.ergo} : null,
+        recordedAt: Date.now(),
+      });
+    });
+    lastAllRunsData = null;
+    lastRunTotals = null;
+    records = [];
+    ergoTimeInBand = { dusuk:0, orta:0, yuksek:0 };
+    ergoLastTs = null;
+    renderErgoSummary();
+    renderLog();
+    renderCycles();
+    updateAutoDetectionSummary();
+    hint.textContent = '3 tur, 3 ayrı döngü olarak kaydedildi. Pareto ve ortalama bunları 3 veri noktası olarak kullanacak.';
+    return;
+  }
+
+  // Tek turlu (normal) kayıt
+  const ergoTotal = ergoTimeInBand.dusuk + ergoTimeInBand.orta + ergoTimeInBand.yuksek;
+  cycles.push({
+    id: cycleIdCounter++,
+    name: currentVideoName || `Döngü ${cycles.length+1}`,
+    duration: videoDuration,
+    records: records.map(r=>({cat:r.cat, start:r.start, end:r.end, distanceM:r.distanceM||0})),
+    ergo: ergoTotal > 0.5 ? { ...ergoTimeInBand } : null,
+    recordedAt: Date.now(),
+  });
+  records = [];
+  ergoTimeInBand = { dusuk:0, orta:0, yuksek:0 };
+  ergoLastTs = null;
+  renderErgoSummary();
+  renderLog();
+  renderCycles();
+  updateAutoDetectionSummary();
+  hint.textContent = 'Döngü kaydedildi. Şimdi bir sonraki videoyu yükleyip işaretlemeye devam edebilirsin.';
+});
+
+function renderCycles(){
+  saveCyclesToStorage(); // her değişiklikte (ekleme/silme/sıfırlama) otomatik kalıcı kayıt
+  saveCyclesToCloud(); // bulut bağlıysa aynı değişikliği buluta da gönder (debounced)
+  renderKpiDashboard();
+  cycleBody.innerHTML = '';
+  cycleEmpty.style.display = cycles.length ? 'none' : 'block';
+  cycles.forEach((c, i)=>{
+    const {waste, pct} = cycleWaste(c);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${c.name}</td>
+      <td class="mono">${fmt(c.duration)}</td>
+      <td class="mono">${fmt(waste)}</td>
+      <td class="mono">%${pct.toFixed(1)}</td>
+      <td class="del" data-i="${i}">✕</td>
+    `;
+    cycleBody.appendChild(tr);
+  });
+  cycleBody.querySelectorAll('.del').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      cycles.splice(+el.dataset.i, 1);
+      renderCycles();
+    });
+  });
+
+  if(!cycles.length){
+    cycleAggregate.innerHTML = '';
+  } else {
+    const avgPct = cycles.reduce((s,c)=>s+cycleWaste(c).pct, 0) / cycles.length;
+    const ergoCycles = cycles.filter(c=>c.ergo);
+    let ergoHtml = '';
+    if(ergoCycles.length){
+      const agg = { dusuk:0, orta:0, yuksek:0 };
+      ergoCycles.forEach(c=>{ agg.dusuk+=c.ergo.dusuk; agg.orta+=c.ergo.orta; agg.yuksek+=c.ergo.yuksek; });
+      const totalErgo = agg.dusuk+agg.orta+agg.yuksek;
+      ergoHtml = `
+        <div class="summary-row" style="margin-top:10px;font-weight:600;"><span>Ergonomi — Yüksek Risk Süresi (tüm döngüler)</span><span class="val" style="color:var(--red);">${fmt(agg.yuksek)} (%${(agg.yuksek/totalErgo*100).toFixed(0)})</span></div>
+        <div class="summary-row"><span>Orta Risk</span><span class="val">${fmt(agg.orta)} (%${(agg.orta/totalErgo*100).toFixed(0)})</span></div>
+        <div class="summary-row"><span>Düşük Risk</span><span class="val">${fmt(agg.dusuk)} (%${(agg.dusuk/totalErgo*100).toFixed(0)})</span></div>
+      `;
+    }
+    cycleAggregate.innerHTML = `
+      <div class="summary-row"><span>Kaydedilen Döngü Sayısı</span><span class="val">${cycles.length}</span></div>
+      <div class="summary-row" style="font-weight:600;"><span>Ortalama İsraf Oranı</span><span class="val">%${avgPct.toFixed(1)}</span></div>
+      ${cycles.length < 15 ? `<div class="hint" style="margin-top:6px;">Daha güvenilir bir ortalama için en az 15-20 döngü toplaman önerilir (şu an ${cycles.length}).</div>` : ''}
+      ${ergoHtml}
+    `;
+  }
+
+  renderPareto();
+  renderYamazumi();
+  renderStepGuide();
+}
+
+/* ================= YAMAZUMI GRAFİĞİ ================= */
+let yamazumiChart = null;
+const taktTimeInput = document.getElementById('taktTime');
+const yamazumiEmpty = document.getElementById('yamazumiEmpty');
+const taktResultEl = document.getElementById('taktResult');
+taktTimeInput.addEventListener('input', renderYamazumi);
+
+function renderYamazumi(){
+  const canvas = document.getElementById('yamazumiChart');
+  if(!cycles.length){
+    yamazumiEmpty.style.display = 'block';
+    canvas.style.display = 'none';
+    taktResultEl.innerHTML = '';
+    if(yamazumiChart){ yamazumiChart.destroy(); yamazumiChart = null; }
+    return;
+  }
+  yamazumiEmpty.style.display = 'none';
+  canvas.style.display = 'block';
+
+  const labels = cycles.map(c=>c.name);
+  const usedCats = CATEGORIES.filter(cat => cycles.some(c => c.records.some(r=>r.cat.id===cat.id)));
+
+  const vaData = cycles.map(c=>{
+    const waste = cycleWaste(c).waste;
+    return Math.max(0, c.duration - waste);
+  });
+
+  const datasets = [{
+    type: 'bar',
+    label: 'Değer Katan (VA)',
+    data: vaData,
+    backgroundColor: '#5AB06B',
+    stack: 'waste-stack',
+  }];
+
+  usedCats.forEach(cat=>{
+    datasets.push({
+      type: 'bar',
+      label: cat.name,
+      data: cycles.map(c => c.records.filter(r=>r.cat.id===cat.id).reduce((s,r)=>s+(r.end-r.start),0)),
+      backgroundColor: cat.color.startsWith('var') ? getComputedStyle(document.documentElement).getPropertyValue(cat.color.slice(4,-1)).trim() : cat.color,
+      stack: 'waste-stack',
+    });
+  });
+
+  const taktTimeRaw = taktTimeInput.value.trim();
+  const taktTime = taktTimeRaw === '' ? 0 : (parseFloat(taktTimeRaw) || 0);
+
+  if(taktTime > 0){
+    datasets.push({
+      type: 'line',
+      label: `Takt Süresi (${taktTime}sn)`,
+      data: labels.map(()=>taktTime),
+      borderColor: '#D6584A',
+      backgroundColor: '#D6584A',
+      borderDash: [6,4],
+      borderWidth: 2,
+      pointRadius: 0,
+      fill: false,
+      stack: undefined, // çizgi yığılmış çubuklara dahil edilmesin, sabit referans çizgisi olarak kalsın
+      order: 0,
+    });
+  }
+
+  const config = {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#EDEBE6', font:{size:10} } },
+      },
+      scales: {
+        x: { stacked: true, ticks:{ color:'#9CA0A5' }, grid:{ color:'#3A3E42' } },
+        y: { stacked: true, beginAtZero: true, ticks:{ color:'#9CA0A5' }, grid:{ color:'#3A3E42' }, title:{display:true, text:'Saniye', color:'#9CA0A5'} },
+      },
+    },
+  };
+
+  if(yamazumiChart){
+    yamazumiChart.destroy();
+  }
+  yamazumiChart = new Chart(canvas.getContext('2d'), config);
+
+  // Grafiği okumasan bile sonucu yazıyla da göster
+  if(taktTime > 0){
+    const bottlenecks = cycles
+      .map(c=>({name:c.name, total:c.duration}))
+      .filter(c=>c.total > taktTime);
+    if(bottlenecks.length){
+      taktResultEl.innerHTML = `<div class="hint attention">⚠ ${bottlenecks.length} döngü, ${taktTime} saniyelik takt süresini aşıyor (darboğaz): ${bottlenecks.map(b=>b.name).join(', ')}.</div>`;
+    } else {
+      taktResultEl.innerHTML = `<div class="hint">✓ Hiçbir döngü ${taktTime} saniyelik takt süresini aşmıyor.</div>`;
+    }
+  } else {
+    taktResultEl.innerHTML = '';
+  }
+}
+
+function paretoData(){
+  const totals = {};
+  cycles.forEach(c=>{
+    c.records.forEach(r=>{
+      totals[r.cat.id] = (totals[r.cat.id]||0) + (r.end-r.start);
+    });
+  });
+  const grand = Object.values(totals).reduce((a,b)=>a+b,0);
+  const rows = CATEGORIES
+    .filter(cat=>totals[cat.id])
+    .map(cat=>({cat, total: totals[cat.id]}))
+    .sort((a,b)=>b.total-a.total);
+  let cum = 0;
+  rows.forEach(r=>{
+    r.pct = grand ? (r.total/grand*100) : 0;
+    cum += r.pct;
+    r.cumPct = cum;
+  });
+  return {rows, grand};
+}
+
+function renderPareto(){
+  const {rows} = paretoData();
+  paretoBody.innerHTML = '';
+  paretoEmpty.style.display = rows.length ? 'none' : 'block';
+  rows.forEach(r=>{
+    const tr = document.createElement('tr');
+    const priority = r.cumPct <= 80;
+    tr.innerHTML = `
+      <td><span class="dot" style="background:${r.cat.color};margin-right:6px;"></span>${r.cat.name}</td>
+      <td class="mono">${fmt(r.total)}</td>
+      <td class="mono">%${r.pct.toFixed(1)}</td>
+      <td class="mono">%${r.cumPct.toFixed(1)}</td>
+      <td>${priority ? '⭐ öncelik' : ''}</td>
+    `;
+    paretoBody.appendChild(tr);
+  });
+  renderFinancialImpact();
+}
+
+/* ================= MALİ ETKİ HESAPLAYICI ================= */
+const costPerHourInput = document.getElementById('costPerHour');
+const cyclesPerDayInput = document.getElementById('cyclesPerDay');
+const workDaysPerYearInput = document.getElementById('workDaysPerYear');
+const financialImpactEl = document.getElementById('financialImpact');
+
+[costPerHourInput, cyclesPerDayInput, workDaysPerYearInput].forEach(el=>{
+  el.addEventListener('input', renderFinancialImpact);
+});
+
+function computeFinancialImpact(){
+  if(!cycles.length) return null;
+  const avgWasteSecPerCycle = cycles.reduce((s,c)=>s+cycleWaste(c).waste, 0) / cycles.length;
+  const costPerHour = parseFloat(costPerHourInput.value) || 0;
+  const cyclesPerDay = parseFloat(cyclesPerDayInput.value) || 0;
+  const workDaysPerYear = parseFloat(workDaysPerYearInput.value) || 0;
+
+  const dailyWasteSec = avgWasteSecPerCycle * cyclesPerDay;
+  const annualWasteSec = dailyWasteSec * workDaysPerYear;
+  const annualWasteHours = annualWasteSec / 3600;
+  const annualCost = annualWasteHours * costPerHour;
+
+  return { avgWasteSecPerCycle, dailyWasteSec, annualWasteHours, annualCost, costPerHour, cyclesPerDay, workDaysPerYear };
+}
+
+function renderFinancialImpact(){
+  const f = computeFinancialImpact();
+  if(!f){
+    financialImpactEl.innerHTML = '<div class="empty">Hesaplama için en az bir döngü kaydetmelisin.</div>';
+    return;
+  }
+  financialImpactEl.innerHTML = `
+    <div class="summary-row"><span>Döngü Başına Ortalama İsraf</span><span class="val">${fmt(f.avgWasteSecPerCycle)}</span></div>
+    <div class="summary-row"><span>Günlük Toplam İsraf</span><span class="val">${fmt(f.dailyWasteSec)}</span></div>
+    <div class="summary-row"><span>Yıllık İsraf (saat)</span><span class="val">${f.annualWasteHours.toFixed(1)} saat</span></div>
+    <div class="summary-row" style="font-weight:700;font-size:15px;"><span>Yıllık Tahmini Mali Kayıp</span><span class="val" style="color:var(--red);">₺${f.annualCost.toLocaleString('tr-TR', {maximumFractionDigits:0})}</span></div>
+  `;
+}
+
+/* ================= ÜST KPI PANOSU ================= */
+
+let trendChart = null;
+function renderTrendChart(){
+  const canvas = document.getElementById('trendChart');
+  const emptyEl = document.getElementById('trendEmpty');
+  if(!canvas) return;
+  if(trendChart){ trendChart.destroy(); trendChart = null; }
+  const list = cycles.slice().sort((a,b)=>(a.recordedAt||0)-(b.recordedAt||0));
+  if(list.length < 2 || typeof Chart === 'undefined'){
+    canvas.style.display = 'none';
+    if(emptyEl) emptyEl.style.display = '';
+    return;
+  }
+  canvas.style.display = '';
+  if(emptyEl) emptyEl.style.display = 'none';
+  const labels = list.map((c,i)=> c.recordedAt ? new Date(c.recordedAt).toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit'})+' #'+(i+1) : '#'+(i+1));
+  const data = list.map(c=>+cycleWaste(c).pct.toFixed(1));
+  trendChart = new Chart(canvas.getContext('2d'), {
+    type:'line',
+    data:{ labels, datasets:[{ label:'İsraf %', data, borderColor:'#e0a43a', backgroundColor:'rgba(224,164,58,.15)', fill:true, tension:.25, pointRadius:4 }] },
+    options:{ responsive:true, plugins:{ legend:{display:false} }, scales:{ y:{ beginAtZero:true, title:{display:true,text:'İsraf %'} } } }
+  });
+}
+
+function renderKpiDashboard(){
+  const cycleCountEl = document.getElementById('kpiCycleCount');
+  const cycleSubEl = document.getElementById('kpiCycleSub');
+  const avgWasteEl = document.getElementById('kpiAvgWaste');
+  const topWasteEl = document.getElementById('kpiTopWaste');
+  const topWasteSubEl = document.getElementById('kpiTopWasteSub');
+  const annualCostEl = document.getElementById('kpiAnnualCost');
+  if(!cycleCountEl) return; // KPI panosu bu sayfada yoksa sessizce çık
+  try{ renderTrendChart(); }catch(e){ console.error(e); }
+
+  const headerBadge = document.getElementById('badgeCycles');
+  if(headerBadge){
+    headerBadge.innerHTML = `<span class="dot-live"></span> ${cycles.length} döngü kayıtlı`;
+    if(cycles.length) headerBadge.classList.add('ok'); else headerBadge.classList.remove('ok');
+  }
+
+  cycleCountEl.textContent = cycles.length;
+  if(!cycles.length){
+    cycleSubEl.textContent = 'henüz döngü yok';
+    avgWasteEl.textContent = '—';
+    topWasteEl.textContent = '—';
+    topWasteSubEl.textContent = '';
+    annualCostEl.textContent = '—';
+    return;
+  }
+  cycleSubEl.textContent = cycles.length < 15 ? 'daha güvenilir ortalama için 15-20 döngü önerilir' : 'istatistiksel olarak güvenilir örneklem';
+
+  const avgPct = cycles.reduce((s,c)=>s+cycleWaste(c).pct, 0) / cycles.length;
+  avgWasteEl.textContent = `%${avgPct.toFixed(1)}`;
+
+  // Tüm döngülerdeki kayıtları kategori bazında topla, en yüksek olanı bul
+  const catTotals = {};
+  cycles.forEach(c=>{
+    c.records.forEach(r=>{
+      catTotals[r.cat.id] = (catTotals[r.cat.id]||0) + (r.end-r.start);
+    });
+  });
+  const topCatId = Object.keys(catTotals).sort((a,b)=>catTotals[b]-catTotals[a])[0];
+  if(topCatId){
+    const topCat = CATEGORIES.find(c=>c.id===topCatId);
+    topWasteEl.textContent = topCat ? topCat.name : topCatId;
+    topWasteEl.style.color = topCat ? topCat.color : '';
+    topWasteSubEl.textContent = `toplam ${fmt(catTotals[topCatId])}`;
+  }else{
+    topWasteEl.textContent = '—';
+    topWasteSubEl.textContent = '';
+  }
+
+  const f = computeFinancialImpact();
+  annualCostEl.textContent = f ? `₺${f.annualCost.toLocaleString('tr-TR', {maximumFractionDigits:0})}` : '—';
+}
+
+/* ================= ORTAK: PDF için Türkçe karakter dönüşümü ================= */
+// jsPDF'in varsayılan fontu Türkçe karakterleri (ş,ğ,ü,ö,ç,İ,ı) doğru ölçemiyor,
+// bu da hem bozuk sembollere hem de satır/tablo hizalama hatalarına yol açıyor.
+// PDF'e yazılan her metin bu fonksiyondan geçirilir; ekrandaki yazılar etkilenmez.
+const TR_MAP = {
+  'ş':'s','Ş':'S','ğ':'g','Ğ':'G','ü':'u','Ü':'U',
+  'ö':'o','Ö':'O','ç':'c','Ç':'C','ı':'i','İ':'I','₺':'TL '
+};
+function trAscii(str){
+  return String(str).replace(/[şŞğĞüÜöÖçÇıİ₺]/g, ch => TR_MAP[ch] || ch);
+}
+
+document.getElementById('exportParetoBtn').addEventListener('click', ()=>{
+  if(!cycles.length){ alert('Henüz kaydedilmiş bir döngü yok.'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const avgPct = cycles.reduce((s,c)=>s+cycleWaste(c).pct, 0) / cycles.length;
+  const { rows, grand } = paretoData();
+  const priorityCats = rows.filter(r=>r.cumPct <= 80).map(r=>r.cat.name);
+  const f = computeFinancialImpact();
+
+  doc.setFontSize(18);
+  doc.text(trAscii('Çoklu Döngü İsraf Analizi - Genel Rapor'), 14, 20);
+  doc.setFontSize(10);
+  doc.setTextColor(110);
+  doc.text(trAscii(`Oluşturulma tarihi: ${new Date().toLocaleString('tr-TR')}`), 14, 27);
+  doc.text(trAscii(`Toplam döngü sayısı: ${cycles.length}`), 14, 33);
+
+  doc.setTextColor(20);
+  doc.setFontSize(13);
+  doc.text(trAscii('Genel Değerlendirme'), 14, 45);
+  doc.setFontSize(10);
+  const narrative = `${cycles.length} döngü/video üzerinden yapılan analizde ortalama israf oranı %${avgPct.toFixed(1)} olarak hesaplandı. Pareto (80/20) analizine göre, toplam israf süresinin yaklaşık %80'i şu ${priorityCats.length} kategoriden kaynaklanıyor: ${priorityCats.join(', ')}. İyileştirme çalışmalarına önce bu kategorilerden başlaman, en yüksek verim artışını en kısa sürede sağlayacaktır. ${cycles.length < 15 ? 'Not: Daha güvenilir bir ortalama için döngü sayısını 15-20\'ye çıkarman önerilir.' : ''}`;
+  const narrativeLines = doc.splitTextToSize(trAscii(narrative), 180);
+  doc.text(narrativeLines, 14, 52);
+
+  const cycleRows = cycles.map(c=>{
+    const {waste, pct} = cycleWaste(c);
+    return [trAscii(c.name), fmt(c.duration), fmt(waste), `%${pct.toFixed(1)}`];
+  });
+  doc.autoTable({
+    startY: 52 + narrativeLines.length*5 + 8,
+    head: [['Döngü', 'Video Süresi', 'İsraf Süresi', 'İsraf %'].map(trAscii)],
+    body: cycleRows,
+    headStyles: { fillColor: [36,40,44] },
+    styles: { fontSize: 9 },
+  });
+
+  if(f){
+    let y = doc.lastAutoTable.finalY + 12;
+    doc.setFontSize(13);
+    doc.setTextColor(20);
+    doc.text(trAscii('Mali Etki'), 14, y);
+    doc.setFontSize(10);
+    y += 7;
+    const finText = `Bu iş günde ${f.cyclesPerDay} kez tekrarlanıyor ve yılda ${f.workDaysPerYear} gün çalışılıyor varsayımıyla: döngü başına ortalama ${fmt(f.avgWasteSecPerCycle)} israf, yılda toplam ${f.annualWasteHours.toFixed(1)} saatlik kayba, saatlik ${f.costPerHour} TL işçilik maliyetiyle de yaklaşık ${f.annualCost.toLocaleString('tr-TR',{maximumFractionDigits:0})} TL yıllık mali kayba karşılık geliyor.`;
+    const finLines = doc.splitTextToSize(trAscii(finText), 180);
+    doc.text(finLines, 14, y);
+    y += finLines.length*5 + 4;
+    doc.setFontSize(16);
+    doc.setTextColor(180,50,40);
+    doc.text(trAscii(`Yıllık Tahmini Mali Kayıp: ${f.annualCost.toLocaleString('tr-TR',{maximumFractionDigits:0})} TL`), 14, y);
+    doc.setTextColor(20);
+  }
+
+  doc.addPage();
+  doc.setFontSize(13);
+  doc.setTextColor(20);
+  doc.text(trAscii('Pareto Analizi — İsraf Türüne Göre Öncelik Sıralaması'), 14, 18);
+  doc.setFontSize(10);
+  const paretoNarrative = `Kategoriler, tüm döngülerdeki toplam israf süresine göre büyükten küçüğe sıralanmıştır. "Öncelik" işaretli satırlar, kümülatif payı %80'e ulaşana kadarki kategorilerdir — Pareto ilkesine göre iyileştirmeye buradan başlamak en verimlisidir.`;
+  const paretoLines = doc.splitTextToSize(trAscii(paretoNarrative), 180);
+  doc.text(paretoLines, 14, 25);
+
+  const paretoRows = rows.map(r=>[
+    trAscii(r.cat.name), fmt(r.total), `%${r.pct.toFixed(1)}`, `%${r.cumPct.toFixed(1)}`, r.cumPct<=80 ? 'Oncelik' : ''
+  ]);
+  doc.autoTable({
+    startY: 25 + paretoLines.length*5 + 6,
+    head: [['İsraf Türü', 'Toplam Süre', 'Pay', 'Kümülatif', ''].map(trAscii)],
+    body: paretoRows,
+    headStyles: { fillColor: [36,40,44] },
+    styles: { fontSize: 9 },
+  });
+
+  // Ergonomi bölümü (varsa)
+  const ergoCycles = cycles.filter(c=>c.ergo);
+  if(ergoCycles.length){
+    const agg = { dusuk:0, orta:0, yuksek:0 };
+    ergoCycles.forEach(c=>{ agg.dusuk+=c.ergo.dusuk; agg.orta+=c.ergo.orta; agg.yuksek+=c.ergo.yuksek; });
+    const totalErgo = agg.dusuk+agg.orta+agg.yuksek;
+
+    doc.addPage();
+    doc.setFontSize(13);
+    doc.setTextColor(20);
+    doc.text(trAscii('Ergonomi Analizi (Basitleştirilmiş REBA/RULA)'), 14, 18);
+    doc.setFontSize(10);
+    const ergoNarrative = `İskelet takibiyle gövde/boyun/kol açılarına bakılarak yapılan basit bir duruş riski tahminidir. Resmi REBA/RULA hesabı değildir — yük/kuvvet, bilek ve tutuş gibi faktörleri içermez. ${ergoCycles.length} döngüde bu analiz çalıştırıldı. Toplam ölçülen sürenin %${(agg.yuksek/totalErgo*100).toFixed(0)}'i yüksek riskli duruşlarda geçti.`;
+    const ergoLines = doc.splitTextToSize(trAscii(ergoNarrative), 180);
+    doc.text(ergoLines, 14, 25);
+
+    doc.autoTable({
+      startY: 25 + ergoLines.length*5 + 6,
+      head: [['Risk Seviyesi', 'Toplam Süre', 'Pay'].map(trAscii)],
+      body: [
+        [trAscii('Yüksek Risk'), fmt(agg.yuksek), `%${(agg.yuksek/totalErgo*100).toFixed(1)}`],
+        [trAscii('Orta Risk'), fmt(agg.orta), `%${(agg.orta/totalErgo*100).toFixed(1)}`],
+        [trAscii('Düşük Risk'), fmt(agg.dusuk), `%${(agg.dusuk/totalErgo*100).toFixed(1)}`],
+      ],
+      headStyles: { fillColor: [36,40,44] },
+      styles: { fontSize: 9 },
+    });
+  }
+
+  // Öncelikli israf türleri için iyileştirme önerileri
+  const priorityIds = rows.filter(r=>r.cumPct<=80).map(r=>r.cat.id).filter(id=>RECOMMENDATIONS[id]);
+  if(priorityIds.length){
+    doc.addPage();
+    doc.setFontSize(13);
+    doc.setTextColor(20);
+    doc.text(trAscii('İyileştirme Önerileri (Öncelikli Türler)'), 14, 18);
+    let ry = 28;
+    priorityIds.forEach(id=>{
+      const cat = CATEGORIES.find(c=>c.id===id);
+      if(ry > 270){ doc.addPage(); ry = 20; }
+      doc.setFontSize(11);
+      doc.setTextColor(20);
+      doc.text(trAscii(cat.name), 14, ry);
+      ry += 6;
+      doc.setFontSize(9);
+      doc.setTextColor(90);
+      RECOMMENDATIONS[id].forEach(rec=>{
+        const lines = doc.splitTextToSize(trAscii('- ' + rec), 178);
+        if(ry + lines.length*4.5 > 285){ doc.addPage(); ry = 20; }
+        doc.text(lines, 16, ry);
+        ry += lines.length*4.5 + 1.5;
+      });
+      ry += 4;
+    });
+    doc.setTextColor(20);
+  }
+
+  doc.save('coklu-dongu-israf-raporu.pdf');
+});
+
+
+
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  if(!records.length){ alert('Henüz kayıt yok, önce en az bir israf işaretlemelisin.'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  const totals = {};
+  let grandTotal = 0;
+  records.forEach(r=>{
+    const d = r.end - r.start;
+    totals[r.cat.id] = (totals[r.cat.id]||0) + d;
+    grandTotal += d;
+  });
+  const pct = videoDuration ? (grandTotal/videoDuration*100).toFixed(1) : '0.0';
+
+  doc.setFontSize(18);
+  doc.text(trAscii('Video İsraf Analizi Raporu'), 14, 20);
+  doc.setFontSize(10);
+  doc.setTextColor(110);
+  doc.text(trAscii(`Oluşturulma tarihi: ${new Date().toLocaleString('tr-TR')}`), 14, 27);
+  doc.text(trAscii(`Video süresi: ${fmt(videoDuration)}   |   Toplam kayıt sayısı: ${records.length}`), 14, 33);
+
+  doc.setTextColor(20);
+  doc.setFontSize(13);
+  doc.text(trAscii('Genel Değerlendirme'), 14, 45);
+  doc.setFontSize(10);
+  const narrative = `Video boyunca toplam ${fmt(grandTotal)} sürede israf tespit edildi. Bu, videonun tamamının yaklaşık %${pct} oranına karşılık geliyor. En çok zaman kaybettiren israf türlerine öncelik vererek iyileştirme yapman, en yüksek verim artışını sağlayacaktır. Aşağıdaki tabloda her israf türünün toplam süresi ve video içindeki oranı, ardından tüm tekil kayıtların dökümü yer alıyor.`;
+  const narrativeLines = doc.splitTextToSize(trAscii(narrative), 180);
+  doc.text(narrativeLines, 14, 52);
+
+  const summaryRows = CATEGORIES
+    .filter(c=>totals[c.id])
+    .sort((a,b)=>totals[b.id]-totals[a.id])
+    .map(c=>{
+      const p = videoDuration ? (totals[c.id]/videoDuration*100).toFixed(1) : '0.0';
+      return [trAscii(c.name), fmt(totals[c.id]), `%${p}`];
+    });
+
+  doc.autoTable({
+    startY: 52 + narrativeLines.length*5 + 6,
+    head: [['İsraf Türü', 'Toplam Süre', 'Video İçindeki Payı'].map(trAscii)],
+    body: summaryRows,
+    headStyles: { fillColor: [36,40,44] },
+    styles: { fontSize: 10 },
+  });
+
+  doc.addPage();
+  doc.setFontSize(13);
+  doc.setTextColor(20);
+  doc.text(trAscii('Kayıt Detayları (zaman sırasına göre)'), 14, 18);
+  const detailRows = records
+    .slice()
+    .sort((a,b)=>a.start-b.start)
+    .map(r=>[trAscii(r.cat.name), fmt(r.start), fmt(r.end), fmt(r.end-r.start), r.distanceM ? trAscii(distToText(r.distanceM)) : '-']);
+  doc.autoTable({
+    startY: 24,
+    head: [['Tür', 'Başlangıç', 'Bitiş', 'Süre', 'Mesafe'].map(trAscii)],
+    body: detailRows,
+    headStyles: { fillColor: [36,40,44] },
+    styles: { fontSize: 9 },
+  });
+
+  const totalDistMForPdf = records.reduce((s,r)=>s+(r.distanceM||0), 0);
+  if(totalDistMForPdf > 0){
+    doc.setFontSize(10);
+    doc.text(trAscii(`Toplam Adım Mesafesi (Yürüme): ${distToText(totalDistMForPdf)}`), 14, doc.lastAutoTable.finalY + 10);
+  }
+
+  // Çok-turlu analiz yapıldıysa, 3 turun toplam sürelerini karşılaştırma olarak ekle
+  if(lastRunTotals && lastRunTotals.length > 1){
+    let ry = doc.lastAutoTable.finalY + (totalDistMForPdf>0 ? 18 : 10);
+    if(ry > 265){ doc.addPage(); ry = 20; }
+    doc.setFontSize(11);
+    doc.setTextColor(20);
+    doc.text(trAscii('Kararlılık — Tur Karşılaştırması'), 14, ry);
+    ry += 6;
+    doc.setFontSize(9);
+    doc.setTextColor(90);
+    const cmpText = `Kararlılık modu açıktı, analiz ${lastRunTotals.length} kez tekrarlandı. Turların toplam israf süreleri: ${lastRunTotals.map(t=>fmt(t)).join(', ')}. Raporda bu turların ortancası (medyan) baz alınmıştır. Turlar arası fark ne kadar küçükse, sonuç o kadar güvenilirdir.`;
+    doc.text(doc.splitTextToSize(trAscii(cmpText), 178), 14, ry);
+    doc.setTextColor(20);
+  }
+
+  // İyileştirme önerileri
+  const totalsForRec = {};
+  records.forEach(r=>{ totalsForRec[r.cat.id] = (totalsForRec[r.cat.id]||0) + (r.end-r.start); });
+  const sortedRecIds = Object.keys(totalsForRec).sort((a,b)=>totalsForRec[b]-totalsForRec[a]).filter(id=>RECOMMENDATIONS[id]);
+  if(sortedRecIds.length){
+    doc.addPage();
+    doc.setFontSize(13);
+    doc.setTextColor(20);
+    doc.text(trAscii('İyileştirme Önerileri'), 14, 18);
+    let ry = 28;
+    sortedRecIds.forEach(id=>{
+      const cat = CATEGORIES.find(c=>c.id===id);
+      if(ry > 270){ doc.addPage(); ry = 20; }
+      doc.setFontSize(11);
+      doc.setTextColor(20);
+      doc.text(trAscii(`${cat.name} (${fmt(totalsForRec[id])})`), 14, ry);
+      ry += 6;
+      doc.setFontSize(9);
+      doc.setTextColor(90);
+      RECOMMENDATIONS[id].forEach(rec=>{
+        const lines = doc.splitTextToSize(trAscii('- ' + rec), 178);
+        if(ry + lines.length*4.5 > 285){ doc.addPage(); ry = 20; }
+        doc.text(lines, 16, ry);
+        ry += lines.length*4.5 + 1.5;
+      });
+      ry += 4;
+    });
+    doc.setTextColor(20);
+  }
+
+  doc.save('israf-analizi-raporu.pdf');
+});
+
+/* ================= OTOMATİK TESPİT ================= */
+const statusEl = document.getElementById('status');
+const detectStartBtn = document.getElementById('detectStartBtn');
+const detectStopBtn = document.getElementById('detectStopBtn');
+const detectResetBtn = document.getElementById('detectResetBtn');
+const clearHeatBtn = document.getElementById('clearHeatBtn');
+const heatToggle = document.getElementById('heatToggle');
+const liveBody = document.getElementById('liveBody');
+const cumBody = document.getElementById('cumBody');
+const cumEmpty = document.getElementById('cumEmpty');
+const exportDetectBtn = document.getElementById('exportDetectBtn');
+const autoDetectionStatus = document.getElementById('autoDetectionStatus');
+const autoWasteListEl = document.getElementById('autoWasteList');
+const waitDetectToggle = document.getElementById('waitDetectToggle');
+
+function updateAutoDetectionSummary(){
+  const autoRecords = records.filter(r=>r.auto);
+  const total = autoRecords.reduce((s,r)=>s+(r.end-r.start), 0);
+  if(!autoRecords.length){
+    autoDetectionStatus.textContent = running
+      ? 'Analiz çalışıyor — henüz israf bulunamadı (kişi düzgün hareket etmiyorsa veya sürekli çalışıyorsa normaldir).'
+      : 'Henüz otomatik tespit çalışmadı.';
+    autoWasteListEl.innerHTML = '';
+    return;
+  }
+  autoDetectionStatus.textContent = `✅ Şu ana kadar ${autoRecords.length} israf bulundu (toplam ${fmt(total)}). Aşağıda listelendi, aynısı "4. Kayıtları Kontrol Et" tablosunda da var.`;
+  autoWasteListEl.innerHTML = autoRecords
+    .slice()
+    .sort((a,b)=>a.start-b.start)
+    .map(r=>`<div class="summary-row"><span><span class="dot" style="background:${r.cat.color};margin-right:6px;"></span>${r.cat.name}</span><span class="val">${fmt(r.start)}–${fmt(r.end)}</span></div>`)
+    .join('');
+}
+
+let model = null;
+let running = false;
+let lastDetectTime = 0;
+let DETECT_INTERVAL_MS = 250;
+const intervalSelect = document.getElementById('intervalSelect');
+intervalSelect.addEventListener('change', ()=>{
+  DETECT_INTERVAL_MS = parseInt(intervalSelect.value, 10);
+});
+let tracks = {};
+let nextId = 1;
+let primaryPersonId = null;
+let recentlyLostPersons = []; // kısa süreliğine kaybolan kişileri "hatırlamak" için — aynı kişiyi yeni biri sanıp fazla saymamak amacıyla
+const REACQUIRE_WINDOW_SEC = 8; // bu süre içinde geri gelirse aynı kişi kabul edilir
+const REACQUIRE_DIST_FACTOR = 3; // normal eşleştirme mesafesinin kaç katına kadar arama yapılır
+let cumulativeCounts = {};
+const MAX_DIST = 90;         // taban eşleştirme mesafesi (referans: 250ms tespit sıklığı)
+const BASE_INTERVAL_MS = 250;
+const MAX_MISSED = 12;
+const BASE_WINDOW_SEC = 3.5; // hareket örüntüsünü değerlendirmek için bakılan taban pencere
+function effectiveWindowSec(){
+  // tespit aralığı seyrekse pencereyi büyüt ki en az ~4-5 örnek toplanabilsin
+  const perTick = DETECT_INTERVAL_MS/1000;
+  return Math.max(BASE_WINDOW_SEC, perTick * 5);
+}
+const MIN_AUTO_SEC = 2.5;    // "hareket" / "taşıma" için gereken en az süre
+const MIN_WAIT_SEC = 6;      // "bekleme" için gereken en az süre (kısa doğal duraksamaları israf saymamak için daha uzun)
+
+// Titreşim-önleyici (hysteresis) onay penceresi: Hareket/Bekleme/Taşıma (boşa yürüme) sınıflandırması
+// sınırda bir hızda gerçekten titreşebiliyor (kare kare "Hareket"↔"Taşıma"↔"hiçbiri" arasında gidip geliyor).
+// Yeni bir sınıf, en az bu kadar süre ART ARDA tekrar doğrulanmadan kabul edilmez — böylece
+// sahte kısa segmentler ve cihazdan cihaza değişen tutarsız sonuçlar büyük ölçüde engellenir.
+const CONFIRM_SEC = 0.6;
+
+function matchThreshold(t){
+  // Teorik adım süresi yerine, bu takibin GERÇEKTE ne kadar süredir görülmediğine bakıyoruz.
+  const elapsedSec = t.lastSeenAt != null ? Math.max(0, video.currentTime - t.lastSeenAt) : DETECT_INTERVAL_MS/1000;
+  const intervalScale = Math.max(1, elapsedSec / (BASE_INTERVAL_MS/1000));
+  const sizeBased = (t.w || 60) * 1.3; // kutunun genişliğine göre de esneme payı
+  return Math.max(MAX_DIST * intervalScale, sizeBased);
+}
+
+// Hareket geçmişine bakarak "bekleme / gereksiz hareket / taşıma" sınıflandırması yapar.
+// Tamamen hız (px/sn) ve "doğrusallık" (net yer değişimi / kat edilen toplam yol) oranına dayanır.
+function classifyMotion(history, bboxWidth, waitEnabled){
+  if(history.length < 2) return null;
+  const first = history[0], last = history[history.length-1];
+  const dt = last.t - first.t;
+  if(dt < 1.2) return null; // yeterli veri birikmedi
+  let pathLen = 0;
+  for(let i=1;i<history.length;i++){
+    pathLen += Math.hypot(history[i].cx-history[i-1].cx, history[i].cy-history[i-1].cy);
+  }
+  const netDisp = Math.hypot(last.cx-first.cx, last.cy-first.cy);
+  const avgSpeed = pathLen / dt; // piksel/saniye
+  const w = bboxWidth || 60;
+  const frameW = video.videoWidth || 640;
+
+  // "Bekleme" (durma) kişinin kendi vücut boyutuna göre ölçülür — yakın/uzak fark etmeksizin
+  // "kişi kendi boyunun ne kadarını hareket ediyor" sorusuna cevap verir.
+  const speedLow = w * 0.25;
+
+  // "Hareket" ve "Taşıma" ise SAHNEDEKİ gerçek yer değişimine göre ölçülür (kadraj genişliğinin yüzdesi) —
+  // kişi kameraya yakın olduğunda kutu büyüyüp eşikleri de büyüterek gerçek yürümeyi bile "tespit edilemez" hale getirmesin diye.
+  const speedMedium = frameW * 0.035;        // saniyede kadrajın ~%3.5'i kadar hareket
+  const speedHighTransport = frameW * 0.08;  // saniyede kadrajın ~%8'i kadar hareket — net yürüme
+
+  if(avgSpeed < speedLow){
+    // Gövde duruyor ama eller/bilekler yakın zamanda hareket ettiyse (ergonomi analizi açıksa bilinir),
+    // bu muhtemelen "bekleme" değil "durarak elle iş yapma" — israf sayma.
+    const handsActive = ergoToggle.checked && (video.currentTime - lastHandMoveTime) < HAND_ACTIVE_WINDOW_SEC;
+    if(handsActive) return null;
+    return waitEnabled ? 'bekleme' : null;
+  }
+
+  // Doğrusallık (yön tutarlılığı) sadece yeterli örnek varsa güvenilirdir.
+  // Sadece 2 nokta varsa matematiksel olarak her zaman "tam düz" (1.0) çıkar ve
+  // her hareketi yanlışlıkla "Taşıma" gibi gösterir — bu yüzden en az 4 örnek şart.
+  if(history.length < 4) return null;
+
+  const straightness = pathLen > 0 ? netDisp / pathLen : 1;
+  if(avgSpeed < speedMedium) return null;         // düşük hız + belirsiz yön → muhtemelen doğal kıpırdanma/algı gürültüsü, israf sayılmaz
+  if(straightness < 0.4) return 'hareket';       // belirgin şekilde hızlı ama yön değiştiriyor, ilerlemiyor → gereksiz hareket
+  if(straightness >= 0.6 && avgSpeed >= speedHighTransport) return 'tasima';
+  return null; // normal/çalışıyor kabul edilir, israf olarak işaretlenmez
+}
+
+function finalizeAutoSegment(t, endTime){
+  if(t.autoType && t.autoStart != null){
+    const dur = endTime - t.autoStart;
+    const minDur = t.autoType === 'bekleme' ? MIN_WAIT_SEC : MIN_AUTO_SEC;
+    if(dur >= minDur) addAutoRecord(t.autoType, t.autoStart, endTime, t.distanceAccum||0);
+  }
+  t.autoType = null;
+  t.autoStart = null;
+  t.distanceAccum = 0;
+}
+
+function seekTo(t){
+  return new Promise(resolve=>{
+    if(Math.abs(video.currentTime - t) < 0.001){ resolve(); return; }
+    const onSeeked = ()=>{ video.removeEventListener('seeked', onSeeked); resolve(); };
+    video.addEventListener('seeked', onSeeked);
+    video.currentTime = t;
+  });
+}
+
+let MULTI_RUN_COUNT = 3; // kararlılık için analizi kaç kez tekrarlayıp ortalayacağı
+let lastRunTotals = null; // son çok-turlu analizde her turun toplam israfı (rapor/döngü için)
+let lastAllRunsData = null; // son çok-turlu analizde her turun tam kayıtları + ergonomisi (3 ayrı döngü kaydı için)
+
+detectStartBtn.addEventListener('click', async ()=>{
+  running = true;
+  detectStartBtn.disabled = true;
+  detectStopBtn.disabled = false;
+
+  // Stabilite: bu async akışta beklenmeyen bir hata çıkarsa (ör. model bir karede patlarsa,
+  // video aniden kaldırılırsa), try/catch/finally olmadan arayüz "Analizi Başlat" kilitli,
+  // "Durdur" aktif halde sonsuza kadar takılı kalabilirdi. finally bloğu, ne olursa olsun
+  // düğmeleri kullanılabilir duruma döndürür.
+  try{
+
+  const multiEnabled = multiRunToggle.checked && !isLiveMode; // canlı modda çoklu tur (3 tekrar) anlamsız
+  const runCount = multiEnabled ? MULTI_RUN_COUNT : 1;
+  const allRunsRecords = []; // her turda bulunan otomatik kayıtlar
+  let ergoRuns = []; // her turun ergonomi sonuçları
+
+  // elle eklenen kayıtları koru, sadece otomatikleri temizleyeceğiz
+  const manualRecords = records.filter(r=>!r.auto);
+
+  for(let run=0; run<runCount && running; run++){
+    resetDetection();
+    records = manualRecords.slice();
+    renderLog();
+    ergoTimeInBand = { dusuk:0, orta:0, yuksek:0 };
+    ergoLastTs = null;
+
+    if(multiEnabled){
+      autoDetectionStatus.innerHTML = `<b>Tur ${run+1}/${runCount}</b> çalışıyor… (kararlılık için birden çok tur)`;
+    }
+    if(isLiveMode){
+      await runLiveAnalysis();
+    }else{
+      video.pause();
+      await runDeterministicAnalysis(multiEnabled ? (run+1) : 0, runCount);
+    }
+
+    // bu turun otomatik kayıtlarını sakla
+    allRunsRecords.push(records.filter(r=>r.auto).map(r=>({catId:r.cat.id, start:r.start, end:r.end, distanceM:r.distanceM||0})));
+    const et = ergoTimeInBand.dusuk + ergoTimeInBand.orta + ergoTimeInBand.yuksek;
+    if(et > 0.5) ergoRuns.push({...ergoTimeInBand});
+  }
+
+  if(!running){ // durdurulduysa
+    detectStartBtn.disabled = false;
+    detectStopBtn.disabled = true;
+    return;
+  }
+
+  if(multiEnabled && runCount > 1){
+    // Turlar arası kategori bazında MEDYAN toplam süreyi al — tek bir garip turun sonucu baskın olmasın.
+    const catTotals = {}; // catId -> her turdaki toplam süre dizisi
+    CATEGORIES.forEach(c=>{ catTotals[c.id] = []; });
+    allRunsRecords.forEach(runRecs=>{
+      const perCat = {};
+      runRecs.forEach(r=>{ perCat[r.catId] = (perCat[r.catId]||0) + (r.end-r.start); });
+      CATEGORIES.forEach(c=>{ catTotals[c.id].push(perCat[c.id]||0); });
+    });
+
+    const median = arr => {
+      const s = arr.slice().sort((a,b)=>a-b);
+      const m = Math.floor(s.length/2);
+      return s.length%2 ? s[m] : (s[m-1]+s[m])/2;
+    };
+
+    // Medyana en yakın turu "temsilci" seç — o turun gerçek zaman damgalı kayıtlarını kullanacağız
+    // (böylece raporda gerçek başlangıç/bitiş anları görünür, uydurma değil).
+    let bestRunIdx = 0, bestScore = Infinity;
+    allRunsRecords.forEach((runRecs, idx)=>{
+      const perCat = {};
+      runRecs.forEach(r=>{ perCat[r.catId] = (perCat[r.catId]||0) + (r.end-r.start); });
+      let score = 0;
+      CATEGORIES.forEach(c=>{ score += Math.abs((perCat[c.id]||0) - median(catTotals[c.id])); });
+      if(score < bestScore){ bestScore = score; bestRunIdx = idx; }
+    });
+
+    // temsilci turun kayıtlarını yükle
+    records = manualRecords.slice();
+    allRunsRecords[bestRunIdx].forEach(r=>{
+      const cat = CATEGORIES.find(c=>c.id===r.catId);
+      if(cat) records.push({cat, start:r.start, end:r.end, auto:true, distanceM:r.distanceM});
+    });
+    renderLog();
+
+    // ergonomi: turların ortalaması
+    if(ergoRuns.length){
+      const avg = { dusuk:0, orta:0, yuksek:0 };
+      ergoRuns.forEach(e=>{ avg.dusuk+=e.dusuk; avg.orta+=e.orta; avg.yuksek+=e.yuksek; });
+      avg.dusuk/=ergoRuns.length; avg.orta/=ergoRuns.length; avg.yuksek/=ergoRuns.length;
+      ergoTimeInBand = avg;
+      renderErgoSummary();
+    }
+
+    const runsTotals = allRunsRecords.map((runRecs)=> runRecs.reduce((s,r)=>s+(r.end-r.start),0));
+    lastRunTotals = runsTotals.slice(); // rapor ve döngü kaydı için sakla
+    // 3 ayrı döngü olarak kaydedebilmek için her turun tam kayıtlarını ve ergonomisini sakla
+    lastAllRunsData = allRunsRecords.map((runRecs, idx)=>({
+      records: runRecs.slice(),
+      ergo: ergoRuns[idx] ? {...ergoRuns[idx]} : null,
+    }));
+    const runsSummary = runsTotals.map(t=>fmt(t)).join(', ');
+    autoDetectionStatus.innerHTML = `✅ ${runCount} tur tamamlandı, medyan sonuç gösteriliyor. <span style="color:var(--text-dim);">(Turların toplam israfı: ${runsSummary} — bunların ortancası baz alındı.)</span>`;
+  } else {
+    lastRunTotals = null;
+    lastAllRunsData = null;
+  }
+
+  running = false;
+  updateAutoDetectionSummary();
+
+  }catch(err){
+    console.error(err);
+    running = false;
+    autoDetectionStatus.innerHTML = `<span style="color:var(--red);">⚠ Analiz beklenmedik bir hatayla durdu: ${trAscii(err.message || String(err))}. Videoyu veya sayfayı yeniden yükleyip tekrar deneyebilirsin.</span>`;
+  }finally{
+    detectStartBtn.disabled = false;
+    detectStopBtn.disabled = true;
+  }
+});
+
+async function runDeterministicAnalysis(runNo, runCount){
+  // Videoyu OYNATMAK yerine, içeriğin kendi zaman çizelgesinde sabit adımlarla ileri sarıp
+  // her adımda tespit yapıyoruz. Bu sayede hangi karelerin analiz edildiği cihazın hızından/
+  // yükünden etkilenmez.
+  const stepSec = DETECT_INTERVAL_MS / 1000;
+  let t = 0;
+  while(running && t <= videoDuration){
+    try{
+      await seekTo(t);
+      const preds = await model.detect(video);
+      lastPreds = preds;
+      processDetections(preds);
+      detectSuccessCount++;
+    }catch(err){
+      console.error(err);
+      detectErrorCount++;
+      lastDetectError = err.message || String(err);
+    }
+    if(ergoToggle.checked && poseDetector){
+      try{
+        const poses = await poseDetector.estimatePoses(video);
+        processErgonomics(poses);
+      }catch(err){ console.error(err); }
+    }
+    if(detectErrorCount > 0 && detectErrorCount % 5 === 0 && detectSuccessCount === 0){
+      autoDetectionStatus.innerHTML = `<span style="color:var(--red);">⚠ Tespit motoru bu cihazda çalışmıyor olabilir (${detectErrorCount} kez hata verdi, hiç başarılı olmadı). Hata: ${trAscii(lastDetectError)}. Farklı bir tarayıcı (Chrome güncel sürüm) veya cihaz dene.</span>`;
+    } else {
+      const runPrefix = runNo ? `<b>Tur ${runNo}/${runCount}</b> — ` : '';
+      autoDetectionStatus.innerHTML = `${runPrefix}Analiz sürüyor… ${fmt(t)} / ${fmt(videoDuration)} <span style="color:var(--text-dim);">(%${Math.min(100,(t/videoDuration*100)).toFixed(0)})</span>`;
+    }
+    t += stepSec;
+  }
+
+  // takip halinde kalan bir segment varsa kapat
+  const primaryLeftover = (tracks['person']||[]).find(tr=>tr.id===primaryPersonId);
+  if(primaryLeftover) finalizeAutoSegment(primaryLeftover, videoDuration);
+}
+
+async function runLiveAnalysis(){
+  // Canlı kamera modu: akışın "seekTo" ile ileri sarılabileceği sabit bir zaman çizelgesi yoktur.
+  // Bunun yerine videoyu olduğu gibi oynatıp her DETECT_INTERVAL_MS'de bir o anki kareyi analiz ediyoruz.
+  // video.currentTime, akış oynatılmaya başladığından beri geçen gerçek süreyi verdiği için
+  // processDetections/classifyMotion içindeki tüm zaman mantığı değişiklik yapmadan çalışır.
+  while(running){
+    try{
+      const preds = await model.detect(video);
+      lastPreds = preds;
+      processDetections(preds);
+      detectSuccessCount++;
+    }catch(err){
+      console.error(err);
+      detectErrorCount++;
+      lastDetectError = err.message || String(err);
+    }
+    if(ergoToggle.checked && poseDetector){
+      try{
+        const poses = await poseDetector.estimatePoses(video);
+        processErgonomics(poses);
+      }catch(err){ console.error(err); }
+    }
+    if(detectErrorCount > 0 && detectErrorCount % 5 === 0 && detectSuccessCount === 0){
+      autoDetectionStatus.innerHTML = `<span style="color:var(--red);">⚠ Tespit motoru bu cihazda çalışmıyor olabilir (${detectErrorCount} kez hata verdi, hiç başarılı olmadı). Hata: ${trAscii(lastDetectError)}. Farklı bir tarayıcı (Chrome güncel sürüm) veya cihaz dene.</span>`;
+    }else{
+      autoDetectionStatus.innerHTML = `🔴 Canlı analiz sürüyor… ${fmt(video.currentTime)}`;
+    }
+    await new Promise(r=>setTimeout(r, DETECT_INTERVAL_MS));
+  }
+
+  // Canlı akış bittiğinde (Durdur'a basıldığında), geçen gerçek süreyi döngü uzunluğu olarak sabitle
+  // — "Döngü olarak Kaydet" ve israf % hesapları bu videoDuration değerini kullanıyor.
+  videoDuration = video.currentTime;
+  stripEnd.textContent = fmt(videoDuration);
+  const primaryLeftover = (tracks['person']||[]).find(tr=>tr.id===primaryPersonId);
+  if(primaryLeftover) finalizeAutoSegment(primaryLeftover, videoDuration);
+}
+
+detectStopBtn.addEventListener('click', ()=>{
+  running = false; // aktif döngü bir sonraki adımda kendini durduracak
+  detectStartBtn.disabled = false;
+  detectStopBtn.disabled = true;
+  updateAutoDetectionSummary();
+});
+
+detectResetBtn.addEventListener('click', resetDetection);
+
+clearHeatBtn.addEventListener('click', ()=>{
+  heatCtx.clearRect(0,0,heatCanvas.width, heatCanvas.height);
+});
+
+heatToggle.addEventListener('change', ()=>{
+  heatCanvas.style.display = heatToggle.checked ? 'block' : 'none';
+});
+
+function resetDetection(){
+  tracks = {};
+  nextId = 1;
+  primaryPersonId = null;
+  recentlyLostPersons = [];
+  cumulativeCounts = {};
+  boxCtx.clearRect(0,0,boxCanvas.width, boxCanvas.height);
+  heatCtx.clearRect(0,0,heatCanvas.width, heatCanvas.height);
+  liveBody.innerHTML = '<div class="empty">Analiz başladığında burada görünecek.</div>';
+  cumBody.innerHTML = '';
+  cumEmpty.style.display = 'block';
+  ergoTimeInBand = { dusuk:0, orta:0, yuksek:0 };
+  ergoLastTs = null;
+  lastWristPos = null;
+  lastHandMoveTime = -Infinity;
+  lastAnklePos = null;
+  lastPreds = [];
+  renderErgoSummary();
+  updateAutoDetectionSummary();
+}
+
+/* ================= ERGONOMİ ANALİZİ (basitleştirilmiş REBA/RULA) ================= */
+const multiRunToggle = document.getElementById('multiRunToggle');
+const ergoToggle = document.getElementById('ergoToggle');
+const ergoStatus = document.getElementById('ergoStatus');
+const ergoSummaryEl = document.getElementById('ergoSummary');
+let poseDetector = null;
+let poseModelLoading = false;
+let ergoTimeInBand = { dusuk:0, orta:0, yuksek:0 };
+let ergoLastTs = null;
+let lastWristPos = null; // el/bilek hareketini takip ederek "duruyor ama elle çalışıyor" ayrımı için
+let lastHandMoveTime = -Infinity;
+let lastPreds = []; // son karedeki nesne tespitleri (el-nesne yakınlığı için)
+let lastAnklePos = null;
+const HAND_ACTIVE_WINDOW_SEC = 2.5; // bu süre içinde bilek hareket ettiyse "elleriyle çalışıyor" kabul edilir
+
+ergoToggle.addEventListener('change', async ()=>{
+  if(!ergoToggle.checked){
+    ergoStatus.textContent = 'Kapalı.';
+    return;
+  }
+  if(poseDetector){
+    ergoStatus.textContent = 'Ergonomi modeli hazır.';
+    return;
+  }
+  if(poseModelLoading) return;
+  poseModelLoading = true;
+  ergoStatus.textContent = 'Ergonomi (iskelet takibi) modeli yükleniyor…';
+  try{
+    poseDetector = await poseDetection.createDetector(
+      poseDetection.SupportedModels.MoveNet,
+      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }
+    );
+    ergoStatus.textContent = 'Ergonomi modeli hazır. "Analizi Başlat"a bastığında birlikte çalışacak.';
+  }catch(err){
+    console.error(err);
+    ergoStatus.textContent = 'Ergonomi modeli yüklenemedi: internet bağlantınızı kontrol edin.';
+    ergoToggle.checked = false;
+  }
+  poseModelLoading = false;
+});
+// Varsayılan açık geldiği için sayfa yüklenince ergonomi modelini de yükle
+if(ergoToggle.checked) setTimeout(()=>ergoToggle.dispatchEvent(new Event("change")), 0);
+
+function angleBetween(a, b, c){
+  // b noktasındaki açı (derece), a-b ve c-b vektörleri arasında
+  const v1 = {x: a.x-b.x, y: a.y-b.y};
+  const v2 = {x: c.x-b.x, y: c.y-b.y};
+  const dot = v1.x*v2.x + v1.y*v2.y;
+  const mag1 = Math.hypot(v1.x, v1.y), mag2 = Math.hypot(v2.x, v2.y);
+  if(mag1===0 || mag2===0) return 0;
+  const cos = Math.max(-1, Math.min(1, dot/(mag1*mag2)));
+  return Math.acos(cos) * 180/Math.PI;
+}
+
+function angleFromVertical(top, bottom){
+  // dikeyden sapma açısı (derece) — gövde/boyun eğikliği için
+  const dx = top.x - bottom.x, dy = top.y - bottom.y;
+  const angleFromUp = Math.atan2(Math.abs(dx), Math.abs(dy)) * 180/Math.PI;
+  return angleFromUp;
+}
+
+function kp(keypoints, name){
+  const k = keypoints.find(p=>p.name===name);
+  return (k && k.score > 0.3) ? k : null;
+}
+
+function computeErgoRisk(keypoints){
+  const ls = kp(keypoints,'left_shoulder'), rs = kp(keypoints,'right_shoulder');
+  const lh = kp(keypoints,'left_hip'), rh = kp(keypoints,'right_hip');
+  const le = kp(keypoints,'left_elbow'), re = kp(keypoints,'right_elbow');
+  const nose = kp(keypoints,'nose');
+  if(!ls || !rs || !lh || !rh) return null;
+
+  const midShoulder = {x:(ls.x+rs.x)/2, y:(ls.y+rs.y)/2};
+  const midHip = {x:(lh.x+rh.x)/2, y:(lh.y+rh.y)/2};
+
+  // Gövde eğikliği: kalça-omuz hattının dikeyden sapması
+  const trunkAngle = angleFromVertical(midShoulder, midHip);
+  let trunkScore = 1;
+  if(trunkAngle > 60) trunkScore = 3;
+  else if(trunkAngle > 20) trunkScore = 2;
+
+  // Boyun eğikliği: omuz-baş hattının dikeyden sapması
+  let neckScore = 1;
+  if(nose){
+    const neckAngle = angleFromVertical(nose, midShoulder);
+    neckScore = neckAngle > 20 ? 2 : 1;
+  }
+
+  // Üst kol açısı: gövdeden (omuz-kalça hattı) omuz-dirsek hattına açı
+  let armScore = 1;
+  const armAngles = [];
+  if(le) armAngles.push(angleBetween(lh, ls, le));
+  if(re) armAngles.push(angleBetween(rh, rs, re));
+  if(armAngles.length){
+    const maxArm = Math.max(...armAngles);
+    if(maxArm > 90) armScore = 4;
+    else if(maxArm > 45) armScore = 3;
+    else if(maxArm > 20) armScore = 2;
+  }
+
+  const total = trunkScore + neckScore + armScore;
+  let band = 'dusuk';
+  if(total >= 7) band = 'yuksek';
+  else if(total >= 5) band = 'orta';
+
+  return { trunkAngle, trunkScore, neckScore, armScore, total, band };
+}
+
+function processErgonomics(poses){
+  if(!poses.length) return;
+  // en büyük/en emin pozu al
+  const pose = poses[0];
+  const risk = computeErgoRisk(pose.keypoints);
+  const now = video.currentTime;
+  if(ergoLastTs != null && risk){
+    const dt = Math.max(0, now - ergoLastTs);
+    ergoTimeInBand[risk.band] += dt;
+  }
+  ergoLastTs = now;
+
+  // Bilek hareketi: gövde dursa bile eller aktifse "çalışıyor" say, "bekliyor" değil.
+  // Eşik, vücut ölçeğine (omuz-kalça mesafesi) göre orantılı — sabit piksel eşiği,
+  // iskelet modelinin doğal "titremesini" (her karede birkaç piksel oynaması) gerçek
+  // el hareketiyle karıştırıp Bekleme'yi tamamen bastırıyordu.
+  const lw = kp(pose.keypoints, 'left_wrist'), rw = kp(pose.keypoints, 'right_wrist');
+  const ls = kp(pose.keypoints,'left_shoulder'), rs = kp(pose.keypoints,'right_shoulder');
+  const lh = kp(pose.keypoints,'left_hip'), rh = kp(pose.keypoints,'right_hip');
+  let torsoLen = 120; // makul bir varsayılan (referans eklem yoksa)
+  if(ls && rs && lh && rh){
+    const midShoulder = {x:(ls.x+rs.x)/2, y:(ls.y+rs.y)/2};
+    const midHip = {x:(lh.x+rh.x)/2, y:(lh.y+rh.y)/2};
+    torsoLen = Math.hypot(midShoulder.x-midHip.x, midShoulder.y-midHip.y) || torsoLen;
+  }
+
+  renderErgoSummary(risk, { seen: !!(lw || rw) });
+
+  if(lastWristPos && (lw || rw)){
+    let moved = 0;
+    if(lw && lastWristPos.lw) moved = Math.max(moved, Math.hypot(lw.x-lastWristPos.lw.x, lw.y-lastWristPos.lw.y));
+    if(rw && lastWristPos.rw) moved = Math.max(moved, Math.hypot(rw.x-lastWristPos.rw.x, rw.y-lastWristPos.rw.y));
+    const dt = Math.max(0.05, now - (lastWristPos.t||now));
+    const wristSpeed = moved / dt;
+    const HAND_MOVE_THRESHOLD = torsoLen * 0.35; // gövde uzunluğunun ~%35'i/sn — poz titremesinden belirgin şekilde büyük
+    if(wristSpeed > HAND_MOVE_THRESHOLD){
+      lastHandMoveTime = now;
+    }
+    // El bir nesnenin (alet/parça/kutu) içinde veya hemen yakınında ve biraz hareket ediyorsa: çalışıyor
+    if(wristSpeed > HAND_MOVE_THRESHOLD*0.5){
+      const margin = torsoLen*0.25;
+      for(const w of [lw, rw]){
+        if(!w) continue;
+        for(const pr of (lastPreds||[])){
+          if(pr.class === 'person' || !pr.bbox) continue;
+          const [bx,by,bw,bh] = pr.bbox;
+          if(w.x>=bx-margin && w.x<=bx+bw+margin && w.y>=by-margin && w.y<=by+bh+margin){
+            lastHandMoveTime = now; break;
+          }
+        }
+      }
+    }
+  }
+  lastWristPos = { lw, rw, t: now };
+  // Ayak hareketi (yerinde adım atma, ağırlık verme vb.) da "boş durmuyor" sayılır
+  const la = kp(pose.keypoints,'left_ankle'), ra = kp(pose.keypoints,'right_ankle');
+  if(lastAnklePos && (la || ra)){
+    let am = 0;
+    if(la && lastAnklePos.la) am = Math.max(am, Math.hypot(la.x-lastAnklePos.la.x, la.y-lastAnklePos.la.y));
+    if(ra && lastAnklePos.ra) am = Math.max(am, Math.hypot(ra.x-lastAnklePos.ra.x, ra.y-lastAnklePos.ra.y));
+    const adt = Math.max(0.05, now - (lastAnklePos.t||now));
+    if(am/adt > torsoLen*0.5) lastHandMoveTime = now;
+  }
+  lastAnklePos = { la, ra, t: now };
+}
+
+function renderErgoSummary(risk, wristInfo){
+  const bandLabel = { dusuk:'Düşük Risk', orta:'Orta Risk', yuksek:'Yüksek Risk' };
+  const bandColor = { dusuk:'var(--green)', orta:'var(--amber)', yuksek:'var(--red)' };
+  const total = ergoTimeInBand.dusuk + ergoTimeInBand.orta + ergoTimeInBand.yuksek;
+
+  let liveLine = '';
+  if(risk){
+    liveLine = `<div class="summary-row" style="font-weight:700;"><span>Şu anki duruş</span><span class="val" style="color:${bandColor[risk.band]};">${bandLabel[risk.band]} (skor ${risk.total})</span></div>`;
+  }
+
+  let wristLine = '';
+  if(wristInfo){
+    const secSinceMove = lastHandMoveTime === -Infinity ? null : (video.currentTime - lastHandMoveTime);
+    wristLine = `
+      <div class="summary-row"><span>Bilekler görülüyor mu?</span><span class="val" style="color:${wristInfo.seen ? 'var(--green)' : 'var(--red)'};">${wristInfo.seen ? 'Evet' : 'Hayır — bu yüzden el hareketi bilinmiyor'}</span></div>
+      ${wristInfo.seen ? `<div class="summary-row"><span>Son el hareketi</span><span class="val">${secSinceMove===null ? 'Henüz yok' : (secSinceMove<0.3 ? 'Şu an' : fmt(secSinceMove)+' önce')}</span></div>` : ''}
+    `;
+  }
+
+  if(total < 0.5){
+    ergoSummaryEl.innerHTML = liveLine + wristLine;
+    return;
+  }
+  ergoSummaryEl.innerHTML = liveLine + wristLine + `
+    <div class="summary-row"><span>Düşük Risk Süresi</span><span class="val">${fmt(ergoTimeInBand.dusuk)} (%${(ergoTimeInBand.dusuk/total*100).toFixed(0)})</span></div>
+    <div class="summary-row"><span>Orta Risk Süresi</span><span class="val">${fmt(ergoTimeInBand.orta)} (%${(ergoTimeInBand.orta/total*100).toFixed(0)})</span></div>
+    <div class="summary-row"><span>Yüksek Risk Süresi</span><span class="val" style="color:var(--red);">${fmt(ergoTimeInBand.yuksek)} (%${(ergoTimeInBand.yuksek/total*100).toFixed(0)})</span></div>
+  `;
+}
+
+let detectErrorCount = 0;
+let detectSuccessCount = 0;
+let lastDetectError = null;
+
+function processDetections(preds){
+  boxCtx.clearRect(0,0,boxCanvas.width, boxCanvas.height);
+  const byClass = {};
+  preds.forEach(p=>{
+    const [x,y,w,h] = p.bbox;
+    const cx = x + w/2, cy = y + h/2;
+    (byClass[p.class] = byClass[p.class] || []).push({cx, cy, bbox:p.bbox, score:p.score});
+  });
+
+  const frameCounts = {};
+
+  Object.keys(byClass).forEach(cls=>{
+    const dets = byClass[cls];
+    frameCounts[cls] = dets.length;
+    tracks[cls] = tracks[cls] || [];
+    const existing = tracks[cls];
+    const originalLength = existing.length;
+    const usedTrackIdx = new Set();
+    const usedDetIdx = new Set();
+
+    const pairs = [];
+    existing.forEach((t, ti)=>{
+      dets.forEach((d, di)=>{
+        const dist = Math.hypot(t.cx-d.cx, t.cy-d.cy);
+        if(dist <= matchThreshold(t)) pairs.push({ti, di, dist});
+      });
+    });
+    pairs.sort((a,b)=>a.dist-b.dist);
+    pairs.forEach(p=>{
+      if(usedTrackIdx.has(p.ti) || usedDetIdx.has(p.di)) return;
+      const t = existing[p.ti];
+      t.lastFrameDist = p.dist; // bu karede kat edilen mesafe — yürüme mesafesi hesabı için
+      t.lastFrameHeight = dets[p.di].bbox[3]; // kişinin o karedeki görünen boyu — metre tahmini için referans
+      t.cx = dets[p.di].cx;
+      t.cy = dets[p.di].cy;
+      t.w = dets[p.di].bbox[2];
+      t.missed = 0;
+      t.lastSeenAt = video.currentTime;
+      usedTrackIdx.add(p.ti);
+      usedDetIdx.add(p.di);
+    });
+
+    // eşleşmeyen eski takipler için kayıp sayacını artır
+    for(let ti=0; ti<originalLength; ti++){
+      if(!usedTrackIdx.has(ti)) existing[ti].missed = (existing[ti].missed||0) + 1;
+    }
+
+    dets.forEach((d, di)=>{
+      if(usedDetIdx.has(di)) return;
+
+      // Yeni bir takip açmadan önce: bu, kısa süre önce kaybolan biri olabilir mi?
+      // Öyleyse yeni ID vermek yerine eskisini "geri getiriyoruz" — aksi halde aynı kişi
+      // bir rafın arkasından çıktığında veya hızlı hareket ettiğinde "yeni biri" sayılıp
+      // toplam kişi sayısını yapay olarak şişirirdi.
+      if(cls === 'person' && recentlyLostPersons.length){
+        let bestMatch = null, bestDist = Infinity;
+        recentlyLostPersons.forEach(lp=>{
+          if(video.currentTime - lp.lostAt > REACQUIRE_WINDOW_SEC) return;
+          const dist = Math.hypot(lp.cx-d.cx, lp.cy-d.cy);
+          const threshold = Math.max(MAX_DIST, (lp.w||60)*1.3) * REACQUIRE_DIST_FACTOR;
+          if(dist <= threshold && dist < bestDist){ bestDist = dist; bestMatch = lp; }
+        });
+        if(bestMatch){
+          recentlyLostPersons = recentlyLostPersons.filter(lp=>lp!==bestMatch);
+          existing.push({
+            id: bestMatch.id, cx:d.cx, cy:d.cy, missed:0, w:d.bbox[2], lastSeenAt: video.currentTime,
+            history: bestMatch.history||[], autoType: bestMatch.autoType||null, autoStart: bestMatch.autoStart||null,
+            pendingType: bestMatch.pendingType||null, pendingSince: bestMatch.pendingSince||null,
+          });
+          usedTrackIdx.add(existing.length-1);
+          return; // cumulativeCounts artırılmıyor — bu zaten sayılmış bir kişi
+        }
+      }
+
+      const id = nextId++;
+      existing.push({id, cx:d.cx, cy:d.cy, missed:0, w:d.bbox[2], history:[], autoType:null, autoStart:null, distanceAccum:0, lastFrameDist:0, lastSeenAt: video.currentTime, pendingType:null, pendingSince:null});
+      cumulativeCounts[cls] = (cumulativeCounts[cls]||0) + 1;
+      usedTrackIdx.add(existing.length-1); // yeni eklenen bu turda "eşleşmiş" sayılır
+    });
+
+    // Yalnızca TEK bir "ana kişi" (en belirgin/en büyük) israf/hareket sınıflandırması için takip edilir.
+    // Aksi halde kadrajdaki her insan ayrı ayrı sayılıp israf süreleri gerçek video süresini aşacak şekilde üst üste birikirdi.
+    if(cls === 'person'){
+      const stillActive = existing.filter(t => t.missed <= MAX_MISSED);
+      if(!primaryPersonId || !stillActive.some(t=>t.id===primaryPersonId)){
+        primaryPersonId = stillActive.length
+          ? stillActive.reduce((a,b)=> (b.w||0) > (a.w||0) ? b : a).id
+          : null;
+      }
+      const primaryIdx = existing.findIndex(t=>t.id===primaryPersonId);
+      const primary = primaryIdx >= 0 ? existing[primaryIdx] : null;
+      if(primary && usedTrackIdx.has(primaryIdx)){
+        primary.distanceAccum = (primary.distanceAccum||0) + frameDistanceMeters(primary.lastFrameDist||0, primary.lastFrameHeight||primary.w*2);
+
+        primary.history = primary.history || [];
+        primary.history.push({t: video.currentTime, cx: primary.cx, cy: primary.cy});
+        while(primary.history.length > 1 && video.currentTime - primary.history[0].t > effectiveWindowSec()) primary.history.shift();
+
+        // Hysteresis: anlık sınıf (candidateType) hemen kabul edilmez — önce "aday" olarak tutulur.
+        // Aday, autoType'tan farklıysa ve en az CONFIRM_SEC süre ART ARDA aynı kalırsa gerçek değişiklik sayılır.
+        // Bu, sınırda hızlarda kare kare Hareket↔Taşıma↔hiçbiri arasında titreşmeyi (ve buna bağlı
+        // sahte kısa segmentleri/cihazlar-arası tutarsızlığı) büyük ölçüde engeller.
+        const candidateType = classifyMotion(primary.history, primary.w, waitDetectToggle.checked);
+        if(candidateType !== primary.pendingType){
+          primary.pendingType = candidateType;
+          primary.pendingSince = video.currentTime;
+        }
+        if(candidateType !== primary.autoType){
+          const heldFor = video.currentTime - (primary.pendingSince != null ? primary.pendingSince : video.currentTime);
+          if(heldFor >= CONFIRM_SEC){
+            // Segment sınırını "şimdi" değil, adayın ilk göründüğü ana (pendingSince) al —
+            // onay gecikmesi süresi israf/değer-katan süreye yanlışlıkla eklenmesin.
+            finalizeAutoSegment(primary, primary.pendingSince);
+            primary.autoType = candidateType;
+            primary.autoStart = candidateType ? primary.pendingSince : null;
+          }
+        }
+      }
+    }
+
+    tracks[cls] = existing.filter(t=>{
+      if(t.missed > MAX_MISSED){
+        if(cls === 'person'){
+          if(t.id === primaryPersonId){
+            finalizeAutoSegment(t, video.currentTime);
+            primaryPersonId = null;
+          }
+          recentlyLostPersons.push({id:t.id, cx:t.cx, cy:t.cy, w:t.w, history:t.history, autoType:t.autoType, autoStart:t.autoStart, pendingType:t.pendingType, pendingSince:t.pendingSince, lostAt: video.currentTime});
+        }
+        return false;
+      }
+      return true;
+    });
+    if(cls === 'person'){
+      recentlyLostPersons = recentlyLostPersons.filter(lp => video.currentTime - lp.lostAt <= REACQUIRE_WINDOW_SEC);
+    }
+
+    dets.forEach(d=>{
+      const [x,y,w,h] = d.bbox;
+      boxCtx.strokeStyle = '#F2A93B';
+      boxCtx.lineWidth = 2;
+      boxCtx.strokeRect(x,y,w,h);
+      boxCtx.fillStyle = 'rgba(242,169,59,0.85)';
+      boxCtx.font = '14px monospace';
+      boxCtx.fillText(`${trClass(cls)} %${(d.score*100).toFixed(0)}`, x+2, y > 14 ? y-4 : y+14);
+
+      if(heatToggle.checked){
+        const grad = heatCtx.createRadialGradient(d.cx,d.cy,2,d.cx,d.cy,40);
+        grad.addColorStop(0, 'rgba(214,88,74,0.10)');
+        grad.addColorStop(1, 'rgba(214,88,74,0)');
+        heatCtx.fillStyle = grad;
+        heatCtx.beginPath();
+        heatCtx.arc(d.cx, d.cy, 40, 0, Math.PI*2);
+        heatCtx.fill();
+      }
+    });
+  });
+
+  renderLive(frameCounts);
+  renderCumulative();
+}
+
+function renderLive(frameCounts){
+  const classes = Object.keys(frameCounts);
+  if(!classes.length){
+    liveBody.innerHTML = '<div class="empty">Bu karede nesne tespit edilmedi.</div>';
+    return;
+  }
+  let html = '<table><thead><tr><th>Sınıf</th><th class="mono">Adet</th></tr></thead><tbody>';
+  classes.sort((a,b)=>frameCounts[b]-frameCounts[a]).forEach(cls=>{
+    html += `<tr><td>${trClass(cls)}</td><td class="mono">${frameCounts[cls]}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  liveBody.innerHTML = html;
+}
+
+function renderCumulative(){
+  const classes = Object.keys(cumulativeCounts);
+  cumEmpty.style.display = classes.length ? 'none' : 'block';
+  cumBody.innerHTML = '';
+  classes.sort((a,b)=>cumulativeCounts[b]-cumulativeCounts[a]).forEach(cls=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${trClass(cls)}</td><td class="mono">${cumulativeCounts[cls]}</td>`;
+    cumBody.appendChild(tr);
+  });
+}
+
+exportDetectBtn.addEventListener('click', ()=>{
+  const classes = Object.keys(cumulativeCounts);
+  if(!classes.length){ alert('Henüz veri yok, önce analizi başlatmalısın.'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  const totalObjects = classes.reduce((s,c)=>s+cumulativeCounts[c],0);
+
+  doc.setFontSize(18);
+  doc.text(trAscii('Otomatik Görsel Tespit Raporu'), 14, 20);
+  doc.setFontSize(10);
+  doc.setTextColor(110);
+  doc.text(trAscii(`Oluşturulma tarihi: ${new Date().toLocaleString('tr-TR')}`), 14, 27);
+  doc.text(trAscii(`Video süresi: ${fmt(videoDuration)}`), 14, 33);
+
+  doc.setTextColor(20);
+  doc.setFontSize(13);
+  doc.text(trAscii('Genel Değerlendirme'), 14, 45);
+  doc.setFontSize(10);
+  const narrative = `Video boyunca toplam ${totalObjects} benzersiz nesne tespit edildi (${classes.length} farklı sınıfta). Sayım, aynı nesnenin ardışık karelerde tekrar tekrar sayılmasını önlemek için basit bir konum takip yöntemiyle hesaplandı; bu yüzden kalabalık veya çok hızlı hareket eden sahnelerde küçük sapmalar olabilir. Model genel amaçlı günlük nesneleri tanır (insan, araç, eşya vb.); işletmene özgü belirli bir ürün veya parçayı ayırt edemez. Aşağıdaki tablo, sınıf bazında toplam benzersiz sayıyı gösteriyor.`;
+  const narrativeLines = doc.splitTextToSize(trAscii(narrative), 180);
+  doc.text(narrativeLines, 14, 52);
+
+  const rows = classes
+    .sort((a,b)=>cumulativeCounts[b]-cumulativeCounts[a])
+    .map(cls=>[trAscii(trClass(cls)), cumulativeCounts[cls]]);
+
+  doc.autoTable({
+    startY: 52 + narrativeLines.length*5 + 6,
+    head: [['Sınıf', 'Benzersiz Sayım'].map(trAscii)],
+    body: rows,
+    headStyles: { fillColor: [36,40,44] },
+    styles: { fontSize: 10 },
+  });
+
+  doc.save('gorsel-tespit-raporu.pdf');
+});
+
+statusEl.textContent = 'Tespit modeli yükleniyor…';
+cocoSsd.load().then(m=>{
+  model = m;
+  statusEl.textContent = 'Model hazır.';
+  if(video.src) detectStartBtn.disabled = false;
+  const b = document.getElementById('badgeModel');
+  if(b){ b.classList.add('ok'); b.innerHTML = '<span class="dot-live"></span> Model hazır'; }
+}).catch(err=>{
+  statusEl.textContent = 'Model yüklenemedi: internet bağlantınızı kontrol edin.';
+  console.error(err);
+  const b = document.getElementById('badgeModel');
+  if(b) b.innerHTML = '<span class="dot-live"></span> Model yüklenemedi';
+});
+
+renderStepGuide();
+
+/* ================= BAŞLANGIÇ: KAYITLI DÖNGÜLERİ GERİ YÜKLE ================= */
+(function restoreCyclesOnStartup(){
+  const saved = loadCyclesFromStorage();
+  if(saved && Array.isArray(saved.cycles) && saved.cycles.length){
+    cycles = saved.cycles;
+    cycleIdCounter = saved.cycleIdCounter || (cycles.length+1);
+    renderCycles();
+    hint.textContent = `${cycles.length} döngü önceki oturumdan geri yüklendi.`;
+  }
+  // Yerel geri yükleme bittikten sonra, bulut bağlıysa bulut verisiyle senkronize et
+  // (bulut varsa onu esas alır — connectCloud/initCloudFromSavedConfig kendi içinde çağırıyor).
+  initCloudFromSavedConfig();
+})();
+
+document.getElementById('cloudConnectBtn').addEventListener('click', ()=>{
+  const raw = document.getElementById('firebaseConfigInput').value.trim();
+  if(!raw){
+    cloudStatusUI(false, 'Önce Firebase config bilgisini yapıştır.', true);
+    return;
+  }
+  let config;
+  try{
+    config = JSON.parse(raw);
+  }catch(err){
+    cloudStatusUI(false, 'Yapıştırılan metin geçerli bir JSON değil: ' + err.message, true);
+    return;
+  }
+  connectCloud(config, false);
+});
+
+document.getElementById('cloudDisconnectBtn').addEventListener('click', ()=>{
+  disconnectCloud();
+});
+
+/* ================= HER ŞEYİ SIFIRLA ================= */
+document.getElementById('resetAllBtn').addEventListener('click', ()=>{
+  const ok = confirm('Video, tüm işaretlemeler, döngüler ve raporlar dahil her şey silinecek. Emin misin?');
+  if(!ok) return;
+
+  // videoyu durdur ve kaldır
+  running = false;
+  stopLiveCamera();
+  try{ video.pause(); }catch(e){}
+  if(currentVideoURL){ URL.revokeObjectURL(currentVideoURL); currentVideoURL = null; }
+  video.removeAttribute('src');
+  video.load();
+  videoInput.value = '';
+  currentVideoName = '';
+  videoDuration = 0;
+  stripEnd.textContent = '--:--';
+  timecodeEl.textContent = '00:00.00';
+
+  // israf/kayıt state
+  records = [];
+  selectedCat = null;
+  pendingStart = null;
+  document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
+
+  // döngüler
+  cycles = [];
+  cycleIdCounter = 1;
+  clearCyclesStorage();
+
+  // otomatik tespit state
+  resetDetection();
+  lastRunTotals = null;
+  lastAllRunsData = null;
+  detectErrorCount = 0;
+  detectSuccessCount = 0;
+  lastDetectError = null;
+
+  // ergonomi
+  ergoToggle.checked = true;
+  ergoStatus.textContent = 'Kapalı.';
+  ergoSummaryEl.innerHTML = '';
+
+  // seçenekleri varsayılana döndür
+  intervalSelect.value = '250';
+  DETECT_INTERVAL_MS = 250;
+  waitDetectToggle.checked = true;
+  heatToggle.checked = true;
+  taktTimeInput.value = '30';
+  costPerHourInput.value = '150';
+  cyclesPerDayInput.value = '1';
+  workDaysPerYearInput.value = '250';
+
+  // arayüzü yeniden çiz
+  renderLog();
+  renderCycles();
+  updateWasteControls();
+  detectStartBtn.disabled = true;
+
+  alert('Her şey sıfırlandı. Yeni bir video yükleyerek baştan başlayabilirsin.');
+});
+</script>
+</div><!-- /appMain -->
+</body>
+</html>
