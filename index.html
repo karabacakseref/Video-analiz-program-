@@ -337,12 +337,15 @@
 <div class="layout" id="section-israf-bottom">
   <div class="panel">
     <h2>3. Sonuç</h2>
-    <div class="section-desc">Yanlış olanı ✕ ile silebilirsin.</div>
+    <div id="resultHeadline" style="margin-bottom:12px;"></div>
+    <details id="resultDetails"><summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">Detayları göster (israf kayıtları)</summary>
+    <div class="section-desc" style="margin-top:8px;">Yanlış olanı ✕ ile silebilirsin.</div>
     <table>
       <thead><tr><th>Tür</th><th class="mono">Başlangıç</th><th class="mono">Bitiş</th><th class="mono">Süre</th><th class="mono">Adım Mesafesi</th><th></th></tr></thead>
       <tbody id="logBody"></tbody>
     </table>
     <div class="empty" id="emptyMsg">Henüz kayıt yok.</div>
+    </details>
     <div class="controls">
       <button class="secondary" id="exportBtn">Bu Video İçin PDF İndir</button>
       <button class="secondary" id="clearBtn">Tümünü temizle</button>
@@ -353,9 +356,10 @@
     
   </div>
   <div class="panel">
-    <h2>Özet</h2>
-    <div id="summaryBody"></div>
+    <details><summary style="cursor:pointer;color:var(--amber);font-size:13px;font-weight:600;">Özet ve iyileştirme önerileri</summary>
+    <div id="summaryBody" style="margin-top:10px;"></div>
     <div id="summaryRecommendations" style="margin-top:14px;"></div>
+    </details>
   </div>
 </div>
 
@@ -799,7 +803,39 @@ function renderStrip(){
   });
 }
 
+function renderHeadline(){
+  const el = document.getElementById('resultHeadline');
+  if(!el) return;
+  if(!videoDuration){ el.innerHTML = '<div class="empty">Video analiz edilince sonuç burada görünür.</div>'; return; }
+  if(!records.length){
+    el.innerHTML = '<div class="empty">Henüz israf kaydı yok. Analizi başlatın.</div>';
+    return;
+  }
+  const totals = {};
+  let waste = 0;
+  records.forEach(r=>{ const d=r.end-r.start; totals[r.cat.id]=(totals[r.cat.id]||0)+d; waste+=d; });
+  waste = Math.min(waste, videoDuration);
+  const wastePct = waste/videoDuration*100;
+  const workPct = 100-wastePct;
+  const topId = Object.keys(totals).sort((a,b)=>totals[b]-totals[a])[0];
+  const top = CATEGORIES.find(c=>c.id===topId);
+  const color = wastePct>=30 ? 'var(--red)' : (wastePct>=15 ? 'var(--amber)' : 'var(--green)');
+  el.innerHTML = `
+    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:120px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:12px;">
+        <div style="font-size:11px;color:var(--text-dim);">Verimli süre</div>
+        <div style="font-size:26px;font-weight:700;color:var(--green);">%${workPct.toFixed(0)}</div>
+      </div>
+      <div style="flex:1;min-width:120px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:12px;">
+        <div style="font-size:11px;color:var(--text-dim);">İsraf</div>
+        <div style="font-size:26px;font-weight:700;color:${color};">%${wastePct.toFixed(0)}</div>
+      </div>
+    </div>
+    <div style="margin-top:10px;font-size:13px;">En büyük israf: <b style="color:${top?top.color:'inherit'};">${top?top.name:topId}</b> <span style="color:var(--text-dim);">(${fmt(totals[topId])})</span></div>`;
+}
+
 function renderSummary(){
+  renderHeadline();
   summaryBody.innerHTML = '';
   if(!records.length){
     summaryBody.innerHTML = '<div class="empty">Henüz veri yok.</div>';
